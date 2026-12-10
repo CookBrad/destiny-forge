@@ -2,7 +2,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::hierarchy::ChildBuilder;
 use bevy::prelude::*;
 
-use crate::core::{DungeonPlayState, GameState};
+use crate::core::{DungeonPlayState, GameState, OverworldPlayState};
 use crate::input::{Action, ActionState};
 use crate::items::{Inventory, MaterialId, INVENTORY_SLOT_COUNT};
 use crate::player::{Loadout, Wallet};
@@ -585,6 +585,7 @@ pub(crate) struct InventoryWindowToggle<'w, 's> {
     windows: Query<'w, 's, Entity, With<InventoryWindow>>,
     game: Res<'w, State<GameState>>,
     dungeon: Option<Res<'w, State<DungeonPlayState>>>,
+    overworld: Option<Res<'w, State<OverworldPlayState>>>,
     time: ResMut<'w, Time<Virtual>>,
 }
 
@@ -603,6 +604,7 @@ pub fn toggle_inventory_window(
         windows,
         game,
         dungeon,
+        overworld,
         mut time,
     } = toggle;
     let close = open.0 && actions.just_pressed(Action::Cancel);
@@ -623,6 +625,7 @@ pub fn toggle_inventory_window(
             &windows,
             game.get(),
             dungeon.as_deref(),
+            overworld.as_deref(),
             &mut time,
         );
     } else {
@@ -667,6 +670,7 @@ pub fn handle_inventory_close_button(
     windows: Query<Entity, With<InventoryWindow>>,
     game: Res<State<GameState>>,
     dungeon: Option<Res<State<DungeonPlayState>>>,
+    overworld: Option<Res<State<OverworldPlayState>>>,
     mut time: ResMut<Time<Virtual>>,
     mut open: ResMut<InventoryWindowOpen>,
 ) {
@@ -682,6 +686,7 @@ pub fn handle_inventory_close_button(
                 &windows,
                 game.get(),
                 dungeon.as_deref(),
+                overworld.as_deref(),
                 &mut time,
             );
             return;
@@ -776,18 +781,27 @@ fn close_inventory(
     windows: &Query<Entity, With<InventoryWindow>>,
     game: &GameState,
     dungeon: Option<&State<DungeonPlayState>>,
+    overworld: Option<&State<OverworldPlayState>>,
     time: &mut Time<Virtual>,
 ) {
     open.0 = false;
     for entity in windows.iter() {
         commands.entity(entity).try_despawn_recursive();
     }
-    if should_resume_time(game, dungeon) {
+    if should_resume_time(game, dungeon, overworld) {
         time.unpause();
     }
 }
 
-fn should_resume_time(game: &GameState, dungeon: Option<&State<DungeonPlayState>>) -> bool {
+fn should_resume_time(
+    game: &GameState,
+    dungeon: Option<&State<DungeonPlayState>>,
+    overworld: Option<&State<OverworldPlayState>>,
+) -> bool {
+    if overworld.is_some_and(|overworld| *overworld.get() == OverworldPlayState::Paused) {
+        return false;
+    }
+
     if !matches!(game, GameState::Dungeon) {
         return true;
     }
@@ -950,6 +964,50 @@ mod tests {
     use super::*;
     use crate::player::DestinySpark;
     use bevy::ecs::system::RunSystemOnce;
+
+    #[test]
+    fn closing_the_inventory_does_not_resume_time_while_the_overworld_is_paused() {
+        let paused = State::new(OverworldPlayState::Paused);
+
+        assert!(!should_resume_time(&GameState::Overworld, None, Some(&paused)));
+    }
+
+    #[test]
+    fn closing_the_inventory_resumes_time_while_the_overworld_is_running() {
+        let running = State::new(OverworldPlayState::Running);
+
+        assert!(should_resume_time(&GameState::Overworld, None, Some(&running)));
+    }
+
+    #[test]
+    fn closing_the_inventory_does_not_resume_time_while_the_dungeon_is_paused() {
+        let paused = State::new(DungeonPlayState::Paused);
+
+        assert!(!should_resume_time(&GameState::Dungeon, Some(&paused), None));
+    }
+
+    #[test]
+    fn clicking_the_close_button_while_the_overworld_is_paused_closes_the_inventory_and_keeps_time_paused()
+    {
+        let mut app = inventory_toggle_app(Wallet::default(), crate::ui::forge_window::ForgeWindowOpen(false));
+        app.insert_resource(State::new(OverworldPlayState::Paused))
+            .add_systems(Update, handle_inventory_close_button);
+        press(&mut app, &[KeyCode::KeyI]);
+        app.update();
+        assert!(app.world().resource::<InventoryWindowOpen>().0);
+        press(&mut app, &[]);
+        let mut buttons = app
+            .world_mut()
+            .query_filtered::<&mut Interaction, With<InventoryCloseButton>>();
+        *buttons.single_mut(app.world_mut()) = Interaction::Pressed;
+
+        app.update();
+
+        assert!(!app.world().resource::<InventoryWindowOpen>().0);
+        let mut windows = app.world_mut().query::<&InventoryWindow>();
+        assert_eq!(windows.iter(app.world()).count(), 0);
+        assert!(app.world().resource::<Time<Virtual>>().is_paused());
+    }
 
     fn app_with_two_stews_and_e_pressed(game: GameState) -> App {
         let mut app = App::new();

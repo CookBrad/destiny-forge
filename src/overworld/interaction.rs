@@ -95,10 +95,6 @@ pub fn overworld_interaction(
     {
         next_state.set(GameState::Forest);
     }
-
-    if actions.just_pressed(Action::Cancel) {
-        next_state.set(GameState::Title);
-    }
 }
 
 #[derive(SystemParam)]
