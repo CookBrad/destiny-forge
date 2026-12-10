@@ -140,7 +140,7 @@ mod tests {
     const SLOT_ORIGIN_LEFT: f32 = 12.0;
     const SLOT_ORIGIN_TOP: f32 = 12.0;
     const SLOT_STRIDE: f32 = 60.0;
-    const BAR_BOTTOM: f32 = 14.0;
+    const BAR_EDGE_MARGIN: f32 = 14.0;
     const WINDOW_WIDTH: f32 = 1280.0;
     const WINDOW_HEIGHT: f32 = 720.0;
 
@@ -268,7 +268,7 @@ mod tests {
 
     fn slot_center(slot_index: usize) -> Vec2 {
         let frame_left = (WINDOW_WIDTH - FRAME_WIDTH) * 0.5;
-        let slot_top = WINDOW_HEIGHT - BAR_BOTTOM - FRAME_HEIGHT + SLOT_ORIGIN_TOP;
+        let slot_top = WINDOW_HEIGHT - BAR_EDGE_MARGIN - FRAME_HEIGHT + SLOT_ORIGIN_TOP;
         let slot_left = frame_left + SLOT_ORIGIN_LEFT + slot_index as f32 * SLOT_STRIDE;
         Vec2::new(slot_left + SLOT_SIZE * 0.5, slot_top + SLOT_SIZE * 0.5)
     }

@@ -26,7 +26,7 @@ const SLOT_SIZE: f32 = 54.0;
 const SLOT_ORIGIN_LEFT: f32 = 12.0;
 const SLOT_ORIGIN_TOP: f32 = 12.0;
 const SLOT_STRIDE: f32 = 60.0;
-const BAR_BOTTOM: f32 = 14.0;
+const BAR_EDGE_MARGIN: f32 = 14.0;
 
 pub(super) fn load_action_bar_art(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.insert_resource(ActionBarArt {
@@ -60,7 +60,7 @@ fn action_bar_root() -> (ActionBarHud, Node) {
         ActionBarHud,
         Node {
             position_type: PositionType::Absolute,
-            bottom: Val::Px(BAR_BOTTOM),
+            bottom: Val::Px(BAR_EDGE_MARGIN),
             width: Val::Percent(100.0),
             justify_content: JustifyContent::Center,
             ..default()
