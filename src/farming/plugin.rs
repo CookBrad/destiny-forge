@@ -158,7 +158,7 @@ mod tests {
             Ok(Some(10))
         );
         assert_eq!(icon_visibility(&mut app, 6), Visibility::Visible);
-        assert_eq!(icon_image_path(&mut app, 6), "ui/tools/hoe_t1.png");
+        assert_eq!(icon_color(&mut app, 6), Color::srgb(0.55, 0.4, 0.22));
         assert_eq!(count_label(&mut app, 6), "");
     }
 
@@ -207,16 +207,22 @@ mod tests {
         icon(app, slot_index).0
     }
 
-    fn icon(app: &mut App, slot_index: usize) -> (Visibility, Handle<Image>) {
+    fn icon(app: &mut App, slot_index: usize) -> (Visibility, Color) {
         let slot = slot_entity(app, slot_index);
-        let mut icons = app
-            .world_mut()
-            .query_filtered::<(&Visibility, &ImageNode, &Parent), With<ActionBarSlotIcon>>();
-        let (visibility, image, _) = icons
+        let mut icons = app.world_mut().query_filtered::<(
+            &Visibility,
+            &BackgroundColor,
+            &Parent,
+        ), With<ActionBarSlotIcon>>();
+        let (visibility, background, _) = icons
             .iter(app.world())
             .find(|(_, _, parent)| parent.get() == slot)
             .expect("slot icon");
-        (*visibility, image.image.clone())
+        (*visibility, background.0)
+    }
+
+    fn icon_color(app: &mut App, slot_index: usize) -> Color {
+        icon(app, slot_index).1
     }
 
     fn slot_entity(app: &mut App, slot_index: usize) -> Entity {
@@ -301,13 +307,4 @@ mod tests {
         app.world_mut().insert_resource(mouse);
     }
 
-    fn icon_image_path(app: &mut App, slot_index: usize) -> String {
-        icon(app, slot_index)
-            .1
-            .path()
-            .expect("action bar image keeps its asset path")
-            .path()
-            .to_string_lossy()
-            .into_owned()
-    }
 }

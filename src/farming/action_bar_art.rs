@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::ui::widget::{ImageNode, NodeImageMode};
 
 use crate::items::{Inventory, MaterialId};
+use crate::ui::inventory_window::material_visual;
 
 use super::action_bar::ACTION_BAR_SLOT_COUNT;
 use super::ActionBar;
@@ -32,7 +33,6 @@ pub(super) fn load_action_bar_art(mut commands: Commands, asset_server: Res<Asse
         frame: asset_server.load(FRAME_IMAGE_PATH),
         highlight: asset_server.load(HIGHLIGHT_IMAGE_PATH),
         slots: load_slot_images(&asset_server),
-        hoe_icon: asset_server.load("ui/tools/hoe_t1.png"),
     });
 }
 
@@ -108,7 +108,10 @@ fn spawn_action_bar_slots(
         frame
             .spawn(action_bar_slot(art, slot_index))
             .with_children(|slot| {
-                slot.spawn(hoe_icon(art, hoe_visibility(material, count)));
+                slot.spawn(slot_item_icon(material, count))
+                    .with_children(|icon| {
+                        icon.spawn(slot_item_icon_label(material, count));
+                    });
                 slot.spawn(stack_count_label(stack_count_text(material, count)));
             });
     }
@@ -148,30 +151,72 @@ fn action_bar_slot(
     )
 }
 
-fn hoe_icon(
-    art: &ActionBarArt,
-    visibility: Visibility,
-) -> (ActionBarSlotIcon, ImageNode, Node, Visibility) {
+fn slot_item_icon(
+    material: Option<MaterialId>,
+    count: u32,
+) -> (ActionBarSlotIcon, Node, BackgroundColor, Visibility) {
     (
         ActionBarSlotIcon,
-        ImageNode::new(art.hoe_icon.clone()),
         Node {
             position_type: PositionType::Absolute,
-            left: Val::Px(19.0),
-            top: Val::Px(19.0),
-            width: Val::Px(16.0),
-            height: Val::Px(16.0),
+            left: Val::Px(8.0),
+            top: Val::Px(8.0),
+            width: Val::Px(38.0),
+            height: Val::Px(38.0),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
             ..default()
         },
-        visibility,
+        BackgroundColor(slot_item_icon_color(material, count)),
+        slot_item_visibility(material, count),
     )
 }
 
-fn hoe_visibility(material: Option<MaterialId>, count: u32) -> Visibility {
-    if material == Some(MaterialId::Hoe) && count > 0 {
+fn slot_item_icon_color(material: Option<MaterialId>, count: u32) -> Color {
+    match shown_material(material, count) {
+        Some(material) => material_visual(material).0,
+        None => Color::NONE,
+    }
+}
+
+fn shown_material(material: Option<MaterialId>, count: u32) -> Option<MaterialId> {
+    if count == 0 {
+        return None;
+    }
+    material
+}
+
+fn slot_item_visibility(material: Option<MaterialId>, count: u32) -> Visibility {
+    if held_item_is_shown(material, count) {
         Visibility::Visible
     } else {
         Visibility::Hidden
+    }
+}
+
+fn held_item_is_shown(material: Option<MaterialId>, count: u32) -> bool {
+    shown_material(material, count).is_some()
+}
+
+fn slot_item_icon_label(
+    material: Option<MaterialId>,
+    count: u32,
+) -> (ActionBarSlotIconLabel, Text, TextFont, TextColor) {
+    (
+        ActionBarSlotIconLabel,
+        Text::new(slot_item_icon_text(material, count)),
+        TextFont {
+            font_size: 11.0,
+            ..default()
+        },
+        TextColor(Color::srgb(0.95, 0.95, 0.98)),
+    )
+}
+
+fn slot_item_icon_text(material: Option<MaterialId>, count: u32) -> String {
+    match shown_material(material, count) {
+        Some(material) => material_visual(material).1.to_string(),
+        None => String::new(),
     }
 }
 
@@ -254,8 +299,9 @@ pub(super) fn sync_action_bar_slot_contents(
     action_bar: Res<ActionBar>,
     inventory: Res<Inventory>,
     slots: Query<(&ActionBarSlotIndex, &Children)>,
-    mut icons: Query<&mut Visibility, With<ActionBarSlotIcon>>,
-    mut counts: Query<&mut Text, With<ActionBarSlotCount>>,
+    mut icons: Query<(&mut Visibility, &mut BackgroundColor, &Children), With<ActionBarSlotIcon>>,
+    mut labels: Query<&mut Text, With<ActionBarSlotIconLabel>>,
+    mut counts: Query<&mut Text, (With<ActionBarSlotCount>, Without<ActionBarSlotIconLabel>)>,
 ) {
     if !action_bar.is_changed() && !inventory.is_changed() {
         return;
@@ -263,8 +309,14 @@ pub(super) fn sync_action_bar_slot_contents(
     for (slot_index, children) in &slots {
         let (material, count) = held_material(&action_bar, &inventory, slot_index.0);
         for child in children.iter() {
-            if let Ok(mut visibility) = icons.get_mut(*child) {
-                *visibility = hoe_visibility(material, count);
+            if let Ok((mut visibility, mut background, icon_children)) = icons.get_mut(*child) {
+                *visibility = slot_item_visibility(material, count);
+                *background = BackgroundColor(slot_item_icon_color(material, count));
+                for icon_child in icon_children.iter() {
+                    if let Ok(mut text) = labels.get_mut(*icon_child) {
+                        text.0 = slot_item_icon_text(material, count);
+                    }
+                }
             }
             if let Ok(mut text) = counts.get_mut(*child) {
                 text.0 = stack_count_text(material, count);
@@ -287,7 +339,6 @@ pub(super) struct ActionBarArt {
     frame: Handle<Image>,
     highlight: Handle<Image>,
     slots: [Handle<Image>; ACTION_BAR_SLOT_COUNT],
-    hoe_icon: Handle<Image>,
 }
 
 #[derive(Component)]
@@ -306,6 +357,9 @@ pub(super) struct ActionBarSlotIndex(usize);
 pub(super) struct ActionBarSlotIcon;
 
 #[derive(Component)]
+pub(super) struct ActionBarSlotIconLabel;
+
+#[derive(Component)]
 pub(super) struct ActionBarSlotCount;
 
 #[derive(Component)]
@@ -320,7 +374,8 @@ mod tests {
 
     use super::{
         ActionBarArt, ActionBarFrame, ActionBarHighlight, ActionBarHud, ActionBarSlotCount,
-        ActionBarSlotIcon, ActionBarSlotImage, ActionBarSlotIndex, ACTION_BAR_SLOT_COUNT,
+        ActionBarSlotIcon, ActionBarSlotIconLabel, ActionBarSlotImage, ActionBarSlotIndex,
+        ACTION_BAR_SLOT_COUNT,
     };
     use crate::farming::{ActionBar, ActionBarSlotOutOfRange};
     use crate::items::{Inventory, MaterialId};
@@ -490,23 +545,21 @@ mod tests {
     }
 
     #[test]
-    fn a_slot_that_holds_a_hoe_shows_the_hoe_icon_centered_at_its_native_size() {
+    fn a_slot_that_holds_a_hoe_shows_the_inventory_hoe_color_and_label() {
         let mut app = app_ready_for_the_overworld();
         enter_overworld(&mut app);
         put_stack(&mut app, 10, MaterialId::Hoe, 1);
         assign_held_slot(&mut app, 6, 10);
 
         let icon = icon_on_slot(&mut app, 6);
-        let hoe = app.world().resource::<ActionBarArt>().hoe_icon.clone();
         assert_eq!(icon.visibility, Visibility::Visible);
-        assert_eq!(icon.image.image, hoe);
-        assert_eq!(image_path(&icon.image.image), "ui/tools/hoe_t1.png");
-        assert!(matches!(icon.image.image_mode, NodeImageMode::Auto));
+        assert_eq!(icon.color, Color::srgb(0.55, 0.4, 0.22));
+        assert_eq!(icon.label, "Hoe");
         assert_eq!(icon.node.position_type, PositionType::Absolute);
-        assert_eq!(icon.node.left, Val::Px(19.0));
-        assert_eq!(icon.node.top, Val::Px(19.0));
-        assert_eq!(icon.node.width, Val::Px(16.0));
-        assert_eq!(icon.node.height, Val::Px(16.0));
+        assert_eq!(icon.node.left, Val::Px(8.0));
+        assert_eq!(icon.node.top, Val::Px(8.0));
+        assert_eq!(icon.node.width, Val::Px(38.0));
+        assert_eq!(icon.node.height, Val::Px(38.0));
         assert_eq!(icon.parent, slot_entity(&mut app, 6));
         assert_ne!(icon.parent, frame_entity(&mut app));
         assert_eq!(count_label_on_slot(&mut app, 6).text, "");
@@ -532,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn a_watering_can_or_seed_stack_shows_no_icon() {
+    fn an_assigned_watering_can_or_seed_stack_shows_the_inventory_color_and_label() {
         let mut app = app_ready_for_the_overworld();
         enter_overworld(&mut app);
         put_stack(&mut app, 11, MaterialId::WateringCan, 1);
@@ -541,10 +594,22 @@ mod tests {
         assign_held_slot(&mut app, 2, 11);
         assign_held_slot(&mut app, 3, 12);
         assign_held_slot(&mut app, 4, 13);
+        app.update();
 
-        assert_eq!(icon_on_slot(&mut app, 2).visibility, Visibility::Hidden);
-        assert_eq!(icon_on_slot(&mut app, 3).visibility, Visibility::Hidden);
-        assert_eq!(icon_on_slot(&mut app, 4).visibility, Visibility::Hidden);
+        let watering_can = icon_on_slot(&mut app, 2);
+        assert_eq!(watering_can.visibility, Visibility::Visible);
+        assert_eq!(watering_can.color, Color::srgb(0.28, 0.48, 0.72));
+        assert_eq!(watering_can.label, "Water");
+
+        let turnip_seed = icon_on_slot(&mut app, 3);
+        assert_eq!(turnip_seed.visibility, Visibility::Visible);
+        assert_eq!(turnip_seed.color, Color::srgb(0.45, 0.55, 0.28));
+        assert_eq!(turnip_seed.label, "T.Sd");
+
+        let potato_seed = icon_on_slot(&mut app, 4);
+        assert_eq!(potato_seed.visibility, Visibility::Visible);
+        assert_eq!(potato_seed.color, Color::srgb(0.55, 0.42, 0.22));
+        assert_eq!(potato_seed.label, "P.Sd");
     }
 
     #[test]
@@ -600,9 +665,10 @@ mod tests {
         enter_overworld(&mut app);
         let icon = icon_on_slot(&mut app, 5);
         assert_eq!(icon.visibility, Visibility::Visible);
-        assert_eq!(image_path(&icon.image.image), "ui/tools/hoe_t1.png");
-        assert_eq!(icon.node.width, Val::Px(16.0));
-        assert_eq!(icon.node.height, Val::Px(16.0));
+        assert_eq!(icon.color, Color::srgb(0.55, 0.4, 0.22));
+        assert_eq!(icon.label, "Hoe");
+        assert_eq!(icon.node.width, Val::Px(38.0));
+        assert_eq!(icon.node.height, Val::Px(38.0));
         assert_eq!(count_label_on_slot(&mut app, 5).text, "");
     }
 
@@ -884,7 +950,8 @@ mod tests {
 
     struct ShownIcon {
         visibility: Visibility,
-        image: ImageNode,
+        color: Color,
+        label: String,
         node: Node,
         parent: Entity,
     }
@@ -922,19 +989,37 @@ mod tests {
 
     fn icon_on_slot(app: &mut App, slot_index: usize) -> ShownIcon {
         let slot = slot_entity(app, slot_index);
-        let mut icons = app
-            .world_mut()
-            .query_filtered::<(&Visibility, &ImageNode, &Node, &Parent), With<ActionBarSlotIcon>>();
-        let (visibility, image, node, parent) = icons
+        let mut icons = app.world_mut().query_filtered::<(
+            Entity,
+            &Visibility,
+            &BackgroundColor,
+            &Node,
+            &Parent,
+        ), With<ActionBarSlotIcon>>();
+        let (icon_entity, visibility, color, node, parent) = icons
             .iter(app.world())
-            .find(|(_, _, _, parent)| parent.get() == slot)
+            .find(|(_, _, _, _, parent)| parent.get() == slot)
+            .map(|(entity, visibility, background, node, parent)| {
+                (entity, *visibility, background.0, node.clone(), parent.get())
+            })
             .expect("slot icon");
         ShownIcon {
-            visibility: *visibility,
-            image: image.clone(),
-            node: node.clone(),
-            parent: parent.get(),
+            visibility,
+            color,
+            label: icon_label(app, icon_entity),
+            node,
+            parent,
         }
+    }
+
+    fn icon_label(app: &mut App, icon_entity: Entity) -> String {
+        let mut labels = app
+            .world_mut()
+            .query_filtered::<(&Text, &Parent), With<ActionBarSlotIconLabel>>();
+        labels
+            .iter(app.world())
+            .find_map(|(text, parent)| (parent.get() == icon_entity).then(|| text.0.clone()))
+            .expect("slot icon label")
     }
 
     fn count_label_on_slot(app: &mut App, slot_index: usize) -> ShownCount {
