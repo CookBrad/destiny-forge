@@ -100,6 +100,24 @@ impl ActionBar {
         Ok(())
     }
 
+    pub fn swap_held_inventory_slots(
+        &mut self,
+        first_slot: usize,
+        second_slot: usize,
+    ) -> Result<(), ActionBarHeldSlotOutOfRange> {
+        if slot_index_is_out_of_range(first_slot) || slot_index_is_out_of_range(second_slot) {
+            return Err(ActionBarHeldSlotOutOfRange);
+        }
+        self.held_inventory_slots.swap(first_slot, second_slot);
+        Ok(())
+    }
+
+    pub fn action_bar_slot_holding_inventory_slot(&self, inventory_index: usize) -> Option<usize> {
+        self.held_inventory_slots
+            .iter()
+            .position(|held| *held == Some(inventory_index))
+    }
+
     pub fn clear_held_inventory_slot(
         &mut self,
         slot_index: usize,

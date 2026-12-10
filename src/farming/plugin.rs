@@ -21,7 +21,8 @@ use super::action_bar_position::{
 };
 use super::plots::sync_plot_visuals;
 use super::select_action_bar_slot::{
-    cycle_action_bar_slot_from_mouse_wheel, select_action_bar_slot_from_number_keys,
+    cycle_action_bar_slot_from_mouse_wheel, select_action_bar_slot_from_click,
+    select_action_bar_slot_from_number_keys,
 };
 use super::tools::EquippedTool;
 use super::use_tool::{
@@ -57,6 +58,13 @@ impl Plugin for FarmingPlugin {
                     capture_crop_plots_on_exit.before(cleanup_overworld),
                     cleanup_action_bar_hud,
                 ),
+            )
+            .add_systems(
+                Update,
+                select_action_bar_slot_from_click
+                    .before(ActionBarSlotContentsSync)
+                    .run_if(in_state(GameState::Overworld))
+                    .run_if(forge_closed),
             )
             .add_systems(
                 Update,

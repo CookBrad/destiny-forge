@@ -1,5 +1,6 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
 
 use crate::core::{PlayerProfile, ProfileDirty, ToolEnergy};
 use crate::graphics::TILE;
@@ -72,6 +73,8 @@ pub fn use_homestead_tool(
     forge_open: Res<ForgeWindowOpen>,
     equipped: Res<EquippedTool>,
     player: Query<(&Transform, &PlayerFacing), With<OverworldPlayer>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    screen_edge: Res<crate::farming::action_bar_position::ActionBarScreenEdge>,
     tool_use: HomesteadToolUse,
 ) {
     let HomesteadToolUse {
@@ -85,6 +88,9 @@ pub fn use_homestead_tool(
         return;
     }
     if !actions.just_pressed(Action::UseTool) {
+        return;
+    }
+    if super::action_bar_drag::drop_slot_from_cursor(&windows, *screen_edge).is_some() {
         return;
     }
 
@@ -270,6 +276,7 @@ mod tests {
             .insert_resource(inventory_window)
             .insert_resource(forge_window)
             .insert_resource(EquippedTool(HomesteadTool::Hoe))
+            .init_resource::<crate::farming::action_bar_position::ActionBarScreenEdge>()
             .insert_resource(ToolEnergy::default())
             .insert_resource(Inventory::with_starter_kit())
             .insert_resource(ProfileDirty(false))
