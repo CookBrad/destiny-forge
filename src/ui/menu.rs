@@ -405,5 +405,4 @@ mod tests {
         let mut menus = app.world_mut().query::<&PauseMenu>();
         menus.iter(app.world()).count()
     }
-
 }
