@@ -16,6 +16,9 @@ use super::action_bar_drag::{
     clear_action_bar_drag, release_action_bar_drag, start_action_bar_drag,
     update_action_bar_drag_ghost, ActionBarDrag,
 };
+use super::action_bar_position::{
+    move_action_bar_away_from_player_near_bottom, ActionBarScreenEdge,
+};
 use super::plots::sync_plot_visuals;
 use super::select_action_bar_slot::{
     cycle_action_bar_slot_from_mouse_wheel, select_action_bar_slot_from_number_keys,
@@ -36,6 +39,7 @@ impl Plugin for FarmingPlugin {
         app.init_resource::<EquippedTool>()
             .init_resource::<ActionBar>()
             .init_resource::<ActionBarDrag>()
+            .init_resource::<ActionBarScreenEdge>()
             .add_systems(
                 OnEnter(GameState::Overworld),
                 (
@@ -100,6 +104,12 @@ impl Plugin for FarmingPlugin {
                 clear_action_bar_drag
                     .run_if(in_state(GameState::Overworld))
                     .run_if(inventory_closed),
+            )
+            .add_systems(
+                Update,
+                move_action_bar_away_from_player_near_bottom
+                    .after(crate::overworld::camera::follow_exploration_camera)
+                    .run_if(in_state(GameState::Overworld)),
             );
     }
 }

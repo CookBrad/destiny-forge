@@ -6,6 +6,7 @@ use crate::items::Inventory;
 use crate::ui::inventory_window::{material_visual, InventorySlot};
 
 use super::action_bar::{ActionBar, ActionBarHeldSlotOutOfRange, ACTION_BAR_SLOT_COUNT};
+use super::action_bar_position::ActionBarScreenEdge;
 
 const GHOST_SIZE: f32 = 40.0;
 const GHOST_LAYER: i32 = 400;
@@ -158,6 +159,7 @@ pub(super) fn release_action_bar_drag(
     mut commands: Commands,
     mut drag: ResMut<ActionBarDrag>,
     windows: Query<&Window, With<PrimaryWindow>>,
+    screen_edge: Res<ActionBarScreenEdge>,
 ) {
     if !actions.just_released(Action::PrimaryButton) {
         return;
@@ -165,7 +167,7 @@ pub(super) fn release_action_bar_drag(
     let Some(inventory_index) = drag.from_inventory_slot else {
         return;
     };
-    if let Some(slot_index) = drop_slot_from_cursor(&windows) {
+    if let Some(slot_index) = drop_slot_from_cursor(&windows, *screen_edge) {
         match action_bar.assign_held_inventory_slot(slot_index, inventory_index) {
             Ok(()) => {}
             Err(ActionBarHeldSlotOutOfRange) => {}
@@ -175,13 +177,21 @@ pub(super) fn release_action_bar_drag(
     despawn_action_bar_drag_ghost(&mut commands, &mut drag);
 }
 
-fn drop_slot_from_cursor(windows: &Query<&Window, With<PrimaryWindow>>) -> Option<usize> {
+fn drop_slot_from_cursor(
+    windows: &Query<&Window, With<PrimaryWindow>>,
+    screen_edge: ActionBarScreenEdge,
+) -> Option<usize> {
     let window = windows.iter().next()?;
     let cursor = window.cursor_position()?;
-    action_bar_slot_at_cursor(cursor, window.width(), window.height())
+    action_bar_slot_at_cursor(cursor, window.width(), window.height(), screen_edge)
 }
 
-fn action_bar_slot_at_cursor(cursor: Vec2, window_width: f32, window_height: f32) -> Option<usize> {
+fn action_bar_slot_at_cursor(
+    cursor: Vec2,
+    window_width: f32,
+    window_height: f32,
+    screen_edge: ActionBarScreenEdge,
+) -> Option<usize> {
     if !cursor.x.is_finite()
         || !cursor.y.is_finite()
         || !window_width.is_finite()
@@ -190,7 +200,7 @@ fn action_bar_slot_at_cursor(cursor: Vec2, window_width: f32, window_height: f32
         return None;
     }
     let frame_left = (window_width - FRAME_WIDTH) * 0.5;
-    let slot_top = window_height - BAR_BOTTOM - FRAME_HEIGHT + SLOT_ORIGIN_TOP;
+    let slot_top = action_bar_slot_top(window_height, screen_edge);
     if cursor.y < slot_top || cursor.y >= slot_top + SLOT_SIZE {
         return None;
     }
@@ -201,6 +211,13 @@ fn action_bar_slot_at_cursor(cursor: Vec2, window_width: f32, window_height: f32
         }
     }
     None
+}
+
+fn action_bar_slot_top(window_height: f32, screen_edge: ActionBarScreenEdge) -> f32 {
+    match screen_edge {
+        ActionBarScreenEdge::Bottom => window_height - BAR_BOTTOM - FRAME_HEIGHT + SLOT_ORIGIN_TOP,
+        ActionBarScreenEdge::Top => BAR_BOTTOM + SLOT_ORIGIN_TOP,
+    }
 }
 
 fn despawn_action_bar_drag_ghost(commands: &mut Commands, drag: &mut ActionBarDrag) {
@@ -233,6 +250,7 @@ mod tests {
         ActionBarDrag, ActionBarDragGhost, BAR_BOTTOM, FRAME_HEIGHT, FRAME_WIDTH, GHOST_SIZE,
         SLOT_ORIGIN_LEFT, SLOT_ORIGIN_TOP, SLOT_SIZE, SLOT_STRIDE,
     };
+    use crate::farming::action_bar_position::ActionBarScreenEdge;
 
     #[test]
     fn pressing_primary_button_on_a_hoe_starts_a_drag_from_that_slot() {
@@ -619,45 +637,120 @@ mod tests {
     fn slot_hit_tests_are_inclusive_on_the_left_and_top_and_exclusive_on_the_right_and_bottom() {
         let (left, top, right, bottom) = slot_edges(0);
         assert_eq!(
-            action_bar_slot_at_cursor(Vec2::new(left, top + 1.0), 1280.0, 720.0),
+            action_bar_slot_at_cursor(
+                Vec2::new(left, top + 1.0),
+                1280.0,
+                720.0,
+                ActionBarScreenEdge::Bottom
+            ),
             Some(0)
         );
         assert_eq!(
-            action_bar_slot_at_cursor(Vec2::new(left + 1.0, top), 1280.0, 720.0),
+            action_bar_slot_at_cursor(
+                Vec2::new(left + 1.0, top),
+                1280.0,
+                720.0,
+                ActionBarScreenEdge::Bottom
+            ),
             Some(0)
         );
         assert_eq!(
-            action_bar_slot_at_cursor(Vec2::new(right, top + 1.0), 1280.0, 720.0),
+            action_bar_slot_at_cursor(
+                Vec2::new(right, top + 1.0),
+                1280.0,
+                720.0,
+                ActionBarScreenEdge::Bottom
+            ),
             None
         );
         assert_eq!(
-            action_bar_slot_at_cursor(Vec2::new(left + 1.0, bottom), 1280.0, 720.0),
+            action_bar_slot_at_cursor(
+                Vec2::new(left + 1.0, bottom),
+                1280.0,
+                720.0,
+                ActionBarScreenEdge::Bottom
+            ),
             None
         );
         assert_eq!(
-            action_bar_slot_at_cursor(gap_between(0, 1), 1280.0, 720.0),
+            action_bar_slot_at_cursor(
+                gap_between(0, 1),
+                1280.0,
+                720.0,
+                ActionBarScreenEdge::Bottom
+            ),
             None
         );
         assert_eq!(
-            action_bar_slot_at_cursor(slot_center(7), 1280.0, 720.0),
+            action_bar_slot_at_cursor(slot_center(7), 1280.0, 720.0, ActionBarScreenEdge::Bottom),
             Some(7)
         );
+    }
+
+    #[test]
+    fn a_cursor_over_the_top_bar_hits_that_slot_only_when_the_bar_is_at_the_top() {
+        let top_slot = top_slot_center(0);
+        assert_eq!(
+            action_bar_slot_at_cursor(top_slot, 1280.0, 720.0, ActionBarScreenEdge::Top),
+            Some(0)
+        );
+        assert_eq!(
+            action_bar_slot_at_cursor(top_slot, 1280.0, 720.0, ActionBarScreenEdge::Bottom),
+            None
+        );
+        assert_eq!(
+            action_bar_slot_at_cursor(slot_center(0), 1280.0, 720.0, ActionBarScreenEdge::Top),
+            None
+        );
+    }
+
+    #[test]
+    fn releasing_over_a_top_bar_slot_assigns_the_dragged_inventory_index() {
+        let mut app = app_with_open_inventory();
+        *app.world_mut().resource_mut::<ActionBarScreenEdge>() = ActionBarScreenEdge::Top;
+        put_stack(&mut app, 3, MaterialId::TurnipSeed, 4);
+        let window = start_drag(&mut app, 3, top_slot_center(2));
+        just_release_primary(&mut app);
+        app.update();
+        assert_eq!(
+            app.world().resource::<ActionBar>().held_inventory_slot(2),
+            Ok(Some(3))
+        );
+        let _ = window;
     }
 
     #[test]
     fn a_non_finite_cursor_or_window_size_does_not_hit_a_slot() {
         let cursor = slot_center(0);
         assert_eq!(
-            action_bar_slot_at_cursor(Vec2::new(f32::NAN, cursor.y), 1280.0, 720.0),
+            action_bar_slot_at_cursor(
+                Vec2::new(f32::NAN, cursor.y),
+                1280.0,
+                720.0,
+                ActionBarScreenEdge::Bottom
+            ),
             None
         );
         assert_eq!(
-            action_bar_slot_at_cursor(Vec2::new(cursor.x, f32::INFINITY), 1280.0, 720.0),
+            action_bar_slot_at_cursor(
+                Vec2::new(cursor.x, f32::INFINITY),
+                1280.0,
+                720.0,
+                ActionBarScreenEdge::Bottom
+            ),
             None
         );
-        assert_eq!(action_bar_slot_at_cursor(cursor, f32::NAN, 720.0), None);
         assert_eq!(
-            action_bar_slot_at_cursor(cursor, 1280.0, f32::NEG_INFINITY),
+            action_bar_slot_at_cursor(cursor, f32::NAN, 720.0, ActionBarScreenEdge::Bottom),
+            None
+        );
+        assert_eq!(
+            action_bar_slot_at_cursor(
+                cursor,
+                1280.0,
+                f32::NEG_INFINITY,
+                ActionBarScreenEdge::Bottom
+            ),
             None
         );
     }
@@ -705,6 +798,7 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .init_resource::<ActionBarDrag>()
             .init_resource::<ActionBar>()
+            .init_resource::<ActionBarScreenEdge>()
             .init_resource::<Inventory>()
             .insert_resource(InventoryWindowOpen(true))
             .insert_resource(action_state_after_pressing(&[], &[]))
@@ -804,6 +898,13 @@ mod tests {
     fn slot_center(slot_index: usize) -> Vec2 {
         let (left, top, right, bottom) = slot_edges(slot_index);
         Vec2::new((left + right) * 0.5, (top + bottom) * 0.5)
+    }
+
+    fn top_slot_center(slot_index: usize) -> Vec2 {
+        let frame_left = (1280.0 - FRAME_WIDTH) * 0.5;
+        let slot_top = BAR_BOTTOM + SLOT_ORIGIN_TOP;
+        let slot_left = frame_left + SLOT_ORIGIN_LEFT + slot_index as f32 * SLOT_STRIDE;
+        Vec2::new(slot_left + SLOT_SIZE * 0.5, slot_top + SLOT_SIZE * 0.5)
     }
 
     fn gap_between(left_slot: usize, right_slot: usize) -> Vec2 {

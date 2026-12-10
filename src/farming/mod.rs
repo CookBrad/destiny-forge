@@ -1,6 +1,7 @@
 mod action_bar;
 mod action_bar_art;
 mod action_bar_drag;
+mod action_bar_position;
 mod actions;
 mod crops;
 mod persist;
