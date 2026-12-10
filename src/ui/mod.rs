@@ -9,11 +9,11 @@ pub mod interaction_prompt;
 pub mod inventory_window;
 mod loadout_strip;
 mod menu;
+mod overworld_pause;
 mod pause_audio;
 mod plugin;
 mod profile_picker;
 mod skill_bar;
 mod title_profiles;
 
-pub use menu::{pause_closed, PauseMenuOpen};
 pub use plugin::UiPlugin;

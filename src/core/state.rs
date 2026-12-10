@@ -19,3 +19,11 @@ pub enum DungeonPlayState {
     Dying,
     Dead,
 }
+
+#[derive(SubStates, Default, Clone, Copy, Eq, PartialEq, Hash, Debug)]
+#[source(GameState = GameState::Overworld)]
+pub enum OverworldPlayState {
+    #[default]
+    Running,
+    Paused,
+}

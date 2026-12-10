@@ -2,11 +2,10 @@ use bevy::ecs::system::SystemParam;
 use bevy::hierarchy::ChildBuilder;
 use bevy::prelude::*;
 
-use crate::core::{DungeonPlayState, GameState};
+use crate::core::{DungeonPlayState, GameState, OverworldPlayState};
 use crate::input::{Action, ActionState};
 use crate::items::{Inventory, MaterialId, INVENTORY_SLOT_COUNT};
 use crate::player::{Loadout, Wallet};
-use crate::ui::PauseMenuOpen;
 
 use super::eat_feedback::FoodEaten;
 use super::loadout_strip::{spawn_loadout_strip, LoadoutSwapAccess};
@@ -586,7 +585,7 @@ pub(crate) struct InventoryWindowToggle<'w, 's> {
     windows: Query<'w, 's, Entity, With<InventoryWindow>>,
     game: Res<'w, State<GameState>>,
     dungeon: Option<Res<'w, State<DungeonPlayState>>>,
-    pause: Option<Res<'w, PauseMenuOpen>>,
+    overworld: Option<Res<'w, State<OverworldPlayState>>>,
     time: ResMut<'w, Time<Virtual>>,
 }
 
@@ -605,7 +604,7 @@ pub fn toggle_inventory_window(
         windows,
         game,
         dungeon,
-        pause,
+        overworld,
         mut time,
     } = toggle;
     let close = open.0 && actions.just_pressed(Action::Cancel);
@@ -626,7 +625,7 @@ pub fn toggle_inventory_window(
             &windows,
             game.get(),
             dungeon.as_deref(),
-            pause.as_deref(),
+            overworld.as_deref(),
             &mut time,
         );
     } else {
@@ -671,7 +670,7 @@ pub fn handle_inventory_close_button(
     windows: Query<Entity, With<InventoryWindow>>,
     game: Res<State<GameState>>,
     dungeon: Option<Res<State<DungeonPlayState>>>,
-    pause: Option<Res<PauseMenuOpen>>,
+    overworld: Option<Res<State<OverworldPlayState>>>,
     mut time: ResMut<Time<Virtual>>,
     mut open: ResMut<InventoryWindowOpen>,
 ) {
@@ -687,7 +686,7 @@ pub fn handle_inventory_close_button(
                 &windows,
                 game.get(),
                 dungeon.as_deref(),
-                pause.as_deref(),
+                overworld.as_deref(),
                 &mut time,
             );
             return;
@@ -782,14 +781,14 @@ fn close_inventory(
     windows: &Query<Entity, With<InventoryWindow>>,
     game: &GameState,
     dungeon: Option<&State<DungeonPlayState>>,
-    pause: Option<&PauseMenuOpen>,
+    overworld: Option<&State<OverworldPlayState>>,
     time: &mut Time<Virtual>,
 ) {
     open.0 = false;
     for entity in windows.iter() {
         commands.entity(entity).try_despawn_recursive();
     }
-    if should_resume_time(game, dungeon, pause) {
+    if should_resume_time(game, dungeon, overworld) {
         time.unpause();
     }
 }
@@ -797,11 +796,12 @@ fn close_inventory(
 fn should_resume_time(
     game: &GameState,
     dungeon: Option<&State<DungeonPlayState>>,
-    pause: Option<&PauseMenuOpen>,
+    overworld: Option<&State<OverworldPlayState>>,
 ) -> bool {
-    if pause.is_some_and(|pause| pause.0) {
+    if overworld.is_some_and(|overworld| *overworld.get() == OverworldPlayState::Paused) {
         return false;
     }
+
     if !matches!(game, GameState::Dungeon) {
         return true;
     }
@@ -964,6 +964,27 @@ mod tests {
     use super::*;
     use crate::player::DestinySpark;
     use bevy::ecs::system::RunSystemOnce;
+
+    #[test]
+    fn closing_the_inventory_does_not_resume_time_while_the_overworld_is_paused() {
+        let paused = State::new(OverworldPlayState::Paused);
+
+        assert!(!should_resume_time(&GameState::Overworld, None, Some(&paused)));
+    }
+
+    #[test]
+    fn closing_the_inventory_resumes_time_while_the_overworld_is_running() {
+        let running = State::new(OverworldPlayState::Running);
+
+        assert!(should_resume_time(&GameState::Overworld, None, Some(&running)));
+    }
+
+    #[test]
+    fn closing_the_inventory_does_not_resume_time_while_the_dungeon_is_paused() {
+        let paused = State::new(DungeonPlayState::Paused);
+
+        assert!(!should_resume_time(&GameState::Dungeon, Some(&paused), None));
+    }
 
     fn app_with_two_stews_and_e_pressed(game: GameState) -> App {
         let mut app = App::new();

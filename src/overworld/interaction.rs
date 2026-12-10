@@ -95,7 +95,6 @@ pub fn overworld_interaction(
     {
         next_state.set(GameState::Forest);
     }
-
 }
 
 #[derive(SystemParam)]
