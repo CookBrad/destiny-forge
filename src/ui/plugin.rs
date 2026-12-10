@@ -39,10 +39,11 @@ use super::loadout_strip::{
     handle_loadout_swap_keys, handle_stash_armor_click, handle_stash_weapon_click,
 };
 use super::menu::{
-    cleanup_death_menu, cleanup_pause_menu, cleanup_title_menu, death_menu_input,
-    ensure_time_running, open_pause_menu, pause_game_time, pause_menu_input, reset_title_camera,
-    resume_game_time, set_title_clear_color, spawn_death_menu, spawn_pause_menu, spawn_title_menu,
-    sync_title_hint,
+    cleanup_death_menu, cleanup_overworld_pause_menu, cleanup_pause_menu, cleanup_title_menu,
+    death_menu_input, ensure_time_running, open_pause_menu,
+    pause_game_time, pause_menu_input, pause_menu_open, toggle_overworld_pause_menu,
+    reset_title_camera, resume_game_time, set_title_clear_color, spawn_death_menu,
+    spawn_pause_menu, spawn_title_menu, sync_title_hint, PauseMenuOpen,
 };
 use super::title_profiles::{
     handle_profile_rename_input, handle_title_profile_card_clicks,
@@ -67,6 +68,7 @@ impl Plugin for UiPlugin {
         app.insert_resource(ProfilePicker::default())
             .init_resource::<ProfileRenameState>()
             .init_resource::<InventoryWindowOpen>()
+            .init_resource::<PauseMenuOpen>()
             .init_resource::<InventorySelectedSlot>()
             .init_resource::<ForgeWindowOpen>()
             .init_resource::<ForgeSelectedRecipe>()
@@ -232,6 +234,16 @@ impl Plugin for UiPlugin {
                     .run_if(in_state(GameState::Dungeon)),
             )
             .add_systems(
+                Update,
+                (
+                    toggle_overworld_pause_menu,
+                    (handle_pause_audio_input, sync_pause_audio_display)
+                        .chain()
+                        .run_if(pause_menu_open),
+                )
+                    .run_if(in_state(GameState::Overworld)),
+            )
+            .add_systems(
                 OnEnter(GameState::Dungeon),
                 (
                     setup_health_bar_assets,
@@ -264,7 +276,11 @@ impl Plugin for UiPlugin {
             )
             .add_systems(
                 OnExit(GameState::Overworld),
-                (cleanup_inventory_window, cleanup_forge_window),
+                (
+                    cleanup_inventory_window,
+                    cleanup_forge_window,
+                    cleanup_overworld_pause_menu,
+                ),
             )
             .add_systems(OnExit(GameState::Forest), cleanup_inventory_window)
             .add_systems(

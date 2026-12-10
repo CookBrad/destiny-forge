@@ -15,4 +15,5 @@ mod profile_picker;
 mod skill_bar;
 mod title_profiles;
 
+pub use menu::{pause_closed, PauseMenuOpen};
 pub use plugin::UiPlugin;

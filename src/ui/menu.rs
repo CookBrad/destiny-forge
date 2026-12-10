@@ -18,6 +18,17 @@ pub struct TitleHintLabel;
 #[derive(Component)]
 pub struct PauseMenu;
 
+#[derive(Resource, Default, Debug, PartialEq, Eq)]
+pub struct PauseMenuOpen(pub bool);
+
+pub fn pause_closed(open: Res<PauseMenuOpen>) -> bool {
+    !open.0
+}
+
+pub fn pause_menu_open(open: Res<PauseMenuOpen>) -> bool {
+    open.0
+}
+
 #[derive(Component)]
 pub struct DeathMenu;
 
@@ -110,7 +121,15 @@ pub fn cleanup_title_menu(mut commands: Commands, menus: Query<Entity, With<Titl
     }
 }
 
-pub fn spawn_pause_menu(mut commands: Commands, settings: Res<AudioSettings>) {
+pub fn spawn_pause_menu(
+    mut commands: Commands,
+    settings: Res<AudioSettings>,
+    game_state: Res<State<GameState>>,
+) {
+    spawn_pause_menu_ui(&mut commands, &settings, game_state.get());
+}
+
+fn spawn_pause_menu_ui(commands: &mut Commands, settings: &AudioSettings, game_state: &GameState) {
     commands
         .spawn((
             Node {
@@ -145,7 +164,15 @@ pub fn spawn_pause_menu(mut commands: Commands, settings: Res<AudioSettings>) {
                 TextColor(Color::srgb(0.78, 0.82, 0.88)),
             ));
             parent.spawn((
-                Text::new("Q — Return to homestead"),
+                Text::new(pause_leave_hint(game_state)),
+                TextFont {
+                    font_size: 22.0,
+                    ..default()
+                },
+                TextColor(Color::srgb(0.78, 0.82, 0.88)),
+            ));
+            parent.spawn((
+                Text::new(pause_default_binds()),
                 TextFont {
                     font_size: 22.0,
                     ..default()
@@ -153,6 +180,17 @@ pub fn spawn_pause_menu(mut commands: Commands, settings: Res<AudioSettings>) {
                 TextColor(Color::srgb(0.78, 0.82, 0.88)),
             ));
         });
+}
+
+fn pause_leave_hint(game_state: &GameState) -> &'static str {
+    match game_state {
+        GameState::Dungeon => "Q — Return to homestead",
+        _ => "Q — Return to title",
+    }
+}
+
+fn pause_default_binds() -> &'static str {
+    "WASD — Move  ·  E — Interact  ·  Space — Use tool"
 }
 
 pub fn cleanup_pause_menu(mut commands: Commands, menus: Query<Entity, With<PauseMenu>>) {
@@ -184,6 +222,62 @@ pub fn pause_menu_input(
     if actions.just_pressed(Action::ReturnToHomestead) {
         next_game.set(GameState::Overworld);
     }
+}
+
+pub fn toggle_overworld_pause_menu(
+    actions: Res<ActionState>,
+    inventory: Res<InventoryWindowOpen>,
+    forge: Res<super::forge_window::ForgeWindowOpen>,
+    mut pause: ResMut<PauseMenuOpen>,
+    mut commands: Commands,
+    settings: Res<AudioSettings>,
+    game_state: Res<State<GameState>>,
+    menus: Query<Entity, With<PauseMenu>>,
+    mut next_game: ResMut<NextState<GameState>>,
+    mut time: ResMut<Time<Virtual>>,
+) {
+    if pause.0 {
+        if actions.just_pressed(Action::Cancel) && !inventory.0 {
+            close_overworld_pause_menu(&mut pause, &mut commands, &menus, &mut time);
+            return;
+        }
+        if actions.just_pressed(Action::ReturnToHomestead) {
+            close_overworld_pause_menu(&mut pause, &mut commands, &menus, &mut time);
+            next_game.set(GameState::Title);
+        }
+        return;
+    }
+    if inventory.0 || forge.0 || !actions.just_pressed(Action::Cancel) {
+        return;
+    }
+    pause.0 = true;
+    time.pause();
+    spawn_pause_menu_ui(&mut commands, &settings, game_state.get());
+}
+
+fn close_overworld_pause_menu(
+    pause: &mut PauseMenuOpen,
+    commands: &mut Commands,
+    menus: &Query<Entity, With<PauseMenu>>,
+    time: &mut Time<Virtual>,
+) {
+    pause.0 = false;
+    for entity in menus.iter() {
+        commands.entity(entity).try_despawn_recursive();
+    }
+    time.unpause();
+}
+
+pub fn cleanup_overworld_pause_menu(
+    mut pause: ResMut<PauseMenuOpen>,
+    mut commands: Commands,
+    menus: Query<Entity, With<PauseMenu>>,
+    mut time: ResMut<Time<Virtual>>,
+) {
+    if !pause.0 {
+        return;
+    }
+    close_overworld_pause_menu(&mut pause, &mut commands, &menus, &mut time);
 }
 
 pub fn pause_game_time(mut time: ResMut<Time<Virtual>>) {
@@ -262,5 +356,149 @@ pub fn cleanup_death_menu(mut commands: Commands, menus: Query<Entity, With<Deat
 pub fn death_menu_input(actions: Res<ActionState>, mut next_game: ResMut<NextState<GameState>>) {
     if actions.just_pressed(Action::ReturnToHomestead) {
         next_game.set(GameState::Overworld);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::input::ButtonInput;
+    use bevy::prelude::*;
+    use bevy::state::app::StatesPlugin;
+
+    use super::{spawn_pause_menu, toggle_overworld_pause_menu, PauseMenu, PauseMenuOpen};
+    use crate::audio::AudioSettings;
+    use crate::core::GameState;
+    use crate::input::InputPlugin;
+    use crate::ui::forge_window::ForgeWindowOpen;
+    use crate::ui::inventory_window::InventoryWindowOpen;
+
+    #[test]
+    fn escape_in_the_overworld_opens_the_pause_menu_and_pauses_time() {
+        let mut app = overworld_pause_app();
+        press_escape(&mut app);
+        app.update();
+
+        assert!(app.world().resource::<PauseMenuOpen>().0);
+        assert!(app.world().resource::<Time<Virtual>>().is_paused());
+        assert_eq!(pause_menu_count(&mut app), 1);
+        assert_eq!(
+            app.world().resource::<State<GameState>>().get(),
+            &GameState::Overworld
+        );
+        let texts = pause_texts(&mut app);
+        assert!(texts.iter().any(|text| text == "Paused"));
+        assert!(texts
+            .iter()
+            .any(|text| text == "WASD — Move  ·  E — Interact  ·  Space — Use tool"));
+        assert!(texts.iter().any(|text| text == "Q — Return to title"));
+    }
+
+    #[test]
+    fn escape_while_the_overworld_is_paused_resumes_and_removes_the_menu() {
+        let mut app = overworld_pause_app();
+        press_escape(&mut app);
+        app.update();
+        release_escape(&mut app);
+        app.update();
+        press_escape(&mut app);
+        app.update();
+
+        assert!(!app.world().resource::<PauseMenuOpen>().0);
+        assert!(!app.world().resource::<Time<Virtual>>().is_paused());
+        assert_eq!(pause_menu_count(&mut app), 0);
+        assert_eq!(
+            app.world().resource::<State<GameState>>().get(),
+            &GameState::Overworld
+        );
+    }
+
+    #[test]
+    fn q_while_the_overworld_is_paused_returns_to_the_title() {
+        let mut app = overworld_pause_app();
+        press_escape(&mut app);
+        app.update();
+        release_escape(&mut app);
+        app.update();
+        press_key(&mut app, KeyCode::KeyQ);
+        app.update();
+
+        assert!(!app.world().resource::<PauseMenuOpen>().0);
+        assert_eq!(pause_menu_count(&mut app), 0);
+        app.update();
+        assert_eq!(
+            app.world().resource::<State<GameState>>().get(),
+            &GameState::Title
+        );
+    }
+
+    #[test]
+    fn escape_while_the_inventory_is_open_does_not_open_the_overworld_pause_menu() {
+        let mut app = overworld_pause_app();
+        app.world_mut().resource_mut::<InventoryWindowOpen>().0 = true;
+        press_escape(&mut app);
+        app.update();
+
+        assert!(!app.world().resource::<PauseMenuOpen>().0);
+        assert_eq!(pause_menu_count(&mut app), 0);
+    }
+
+    #[test]
+    fn the_dungeon_pause_menu_still_says_q_returns_to_the_homestead() {
+        let mut app = overworld_pause_app();
+        app.world_mut()
+            .resource_mut::<NextState<GameState>>()
+            .set(GameState::Dungeon);
+        app.update();
+        app.world_mut()
+            .commands()
+            .run_system_cached(spawn_pause_menu);
+        app.update();
+
+        let texts = pause_texts(&mut app);
+        assert!(texts.iter().any(|text| text == "Q — Return to homestead"));
+    }
+
+    fn overworld_pause_app() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin, InputPlugin))
+            .init_state::<GameState>()
+            .init_resource::<PauseMenuOpen>()
+            .init_resource::<InventoryWindowOpen>()
+            .init_resource::<ForgeWindowOpen>()
+            .init_resource::<AudioSettings>()
+            .add_systems(
+                Update,
+                (toggle_overworld_pause_menu,).run_if(in_state(GameState::Overworld)),
+            );
+        app.world_mut()
+            .resource_mut::<NextState<GameState>>()
+            .set(GameState::Overworld);
+        app.update();
+        app
+    }
+
+    fn press_escape(app: &mut App) {
+        press_key(app, KeyCode::Escape);
+    }
+
+    fn press_key(app: &mut App, key: KeyCode) {
+        let mut keyboard = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keyboard.press(key);
+    }
+
+    fn release_escape(app: &mut App) {
+        let mut keyboard = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keyboard.release(KeyCode::Escape);
+        keyboard.clear();
+    }
+
+    fn pause_menu_count(app: &mut App) -> usize {
+        let mut menus = app.world_mut().query::<&PauseMenu>();
+        menus.iter(app.world()).count()
+    }
+
+    fn pause_texts(app: &mut App) -> Vec<String> {
+        let mut texts = app.world_mut().query::<&Text>();
+        texts.iter(app.world()).map(|text| text.0.clone()).collect()
     }
 }

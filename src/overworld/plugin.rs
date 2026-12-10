@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::core::{sync_overworld_ambient, DayClock, GameState};
 use crate::ui::forge_window::forge_closed;
 use crate::ui::inventory_window::{handle_inventory_eat_request, inventory_closed};
+use crate::ui::pause_closed;
 
 use super::animals::move_farm_animals;
 use super::camera::{follow_exploration_camera, init_exploration_camera};
@@ -44,7 +45,8 @@ impl Plugin for OverworldPlugin {
                 .chain()
                 .run_if(in_state(GameState::Overworld))
                 .run_if(inventory_closed)
-                .run_if(forge_closed),
+                .run_if(forge_closed)
+                .run_if(pause_closed),
         )
         .add_systems(
             Update,
@@ -56,7 +58,7 @@ impl Plugin for OverworldPlugin {
         .add_systems(
             Update,
             (
-                try_sleep_at_bed,
+                try_sleep_at_bed.run_if(pause_closed),
                 update_overworld_interaction_prompt,
                 sync_overworld_ambient,
             )

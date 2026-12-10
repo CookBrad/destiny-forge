@@ -6,6 +6,7 @@ use crate::core::{DungeonPlayState, GameState};
 use crate::input::{Action, ActionState};
 use crate::items::{Inventory, MaterialId, INVENTORY_SLOT_COUNT};
 use crate::player::{Loadout, Wallet};
+use crate::ui::PauseMenuOpen;
 
 use super::eat_feedback::FoodEaten;
 use super::loadout_strip::{spawn_loadout_strip, LoadoutSwapAccess};
@@ -585,6 +586,7 @@ pub(crate) struct InventoryWindowToggle<'w, 's> {
     windows: Query<'w, 's, Entity, With<InventoryWindow>>,
     game: Res<'w, State<GameState>>,
     dungeon: Option<Res<'w, State<DungeonPlayState>>>,
+    pause: Option<Res<'w, PauseMenuOpen>>,
     time: ResMut<'w, Time<Virtual>>,
 }
 
@@ -603,6 +605,7 @@ pub fn toggle_inventory_window(
         windows,
         game,
         dungeon,
+        pause,
         mut time,
     } = toggle;
     let close = open.0 && actions.just_pressed(Action::Cancel);
@@ -623,6 +626,7 @@ pub fn toggle_inventory_window(
             &windows,
             game.get(),
             dungeon.as_deref(),
+            pause.as_deref(),
             &mut time,
         );
     } else {
@@ -667,6 +671,7 @@ pub fn handle_inventory_close_button(
     windows: Query<Entity, With<InventoryWindow>>,
     game: Res<State<GameState>>,
     dungeon: Option<Res<State<DungeonPlayState>>>,
+    pause: Option<Res<PauseMenuOpen>>,
     mut time: ResMut<Time<Virtual>>,
     mut open: ResMut<InventoryWindowOpen>,
 ) {
@@ -682,6 +687,7 @@ pub fn handle_inventory_close_button(
                 &windows,
                 game.get(),
                 dungeon.as_deref(),
+                pause.as_deref(),
                 &mut time,
             );
             return;
@@ -776,18 +782,26 @@ fn close_inventory(
     windows: &Query<Entity, With<InventoryWindow>>,
     game: &GameState,
     dungeon: Option<&State<DungeonPlayState>>,
+    pause: Option<&PauseMenuOpen>,
     time: &mut Time<Virtual>,
 ) {
     open.0 = false;
     for entity in windows.iter() {
         commands.entity(entity).try_despawn_recursive();
     }
-    if should_resume_time(game, dungeon) {
+    if should_resume_time(game, dungeon, pause) {
         time.unpause();
     }
 }
 
-fn should_resume_time(game: &GameState, dungeon: Option<&State<DungeonPlayState>>) -> bool {
+fn should_resume_time(
+    game: &GameState,
+    dungeon: Option<&State<DungeonPlayState>>,
+    pause: Option<&PauseMenuOpen>,
+) -> bool {
+    if pause.is_some_and(|pause| pause.0) {
+        return false;
+    }
     if !matches!(game, GameState::Dungeon) {
         return true;
     }
