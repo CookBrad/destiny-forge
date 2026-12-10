@@ -16,7 +16,7 @@ const SLOT_SIZE: f32 = 54.0;
 const SLOT_ORIGIN_LEFT: f32 = 12.0;
 const SLOT_ORIGIN_TOP: f32 = 12.0;
 const SLOT_STRIDE: f32 = 60.0;
-const BAR_BOTTOM: f32 = 14.0;
+const BAR_EDGE_MARGIN: f32 = 14.0;
 
 #[derive(Resource, Default)]
 pub(super) struct ActionBarDrag {
@@ -215,8 +215,8 @@ fn action_bar_slot_at_cursor(
 
 fn action_bar_slot_top(window_height: f32, screen_edge: ActionBarScreenEdge) -> f32 {
     match screen_edge {
-        ActionBarScreenEdge::Bottom => window_height - BAR_BOTTOM - FRAME_HEIGHT + SLOT_ORIGIN_TOP,
-        ActionBarScreenEdge::Top => BAR_BOTTOM + SLOT_ORIGIN_TOP,
+        ActionBarScreenEdge::Bottom => window_height - BAR_EDGE_MARGIN - FRAME_HEIGHT + SLOT_ORIGIN_TOP,
+        ActionBarScreenEdge::Top => BAR_EDGE_MARGIN + SLOT_ORIGIN_TOP,
     }
 }
 
@@ -247,7 +247,7 @@ mod tests {
     use super::{
         action_bar_slot_at_cursor, clear_action_bar_drag, drag_source_from_slot,
         release_action_bar_drag, start_action_bar_drag, update_action_bar_drag_ghost,
-        ActionBarDrag, ActionBarDragGhost, BAR_BOTTOM, FRAME_HEIGHT, FRAME_WIDTH, GHOST_SIZE,
+        ActionBarDrag, ActionBarDragGhost, BAR_EDGE_MARGIN, FRAME_HEIGHT, FRAME_WIDTH, GHOST_SIZE,
         SLOT_ORIGIN_LEFT, SLOT_ORIGIN_TOP, SLOT_SIZE, SLOT_STRIDE,
     };
     use crate::farming::action_bar_position::ActionBarScreenEdge;
@@ -902,7 +902,7 @@ mod tests {
 
     fn top_slot_center(slot_index: usize) -> Vec2 {
         let frame_left = (1280.0 - FRAME_WIDTH) * 0.5;
-        let slot_top = BAR_BOTTOM + SLOT_ORIGIN_TOP;
+        let slot_top = BAR_EDGE_MARGIN + SLOT_ORIGIN_TOP;
         let slot_left = frame_left + SLOT_ORIGIN_LEFT + slot_index as f32 * SLOT_STRIDE;
         Vec2::new(slot_left + SLOT_SIZE * 0.5, slot_top + SLOT_SIZE * 0.5)
     }
@@ -915,7 +915,7 @@ mod tests {
 
     fn slot_edges(slot_index: usize) -> (f32, f32, f32, f32) {
         let frame_left = (1280.0 - FRAME_WIDTH) * 0.5;
-        let slot_top = 720.0 - BAR_BOTTOM - FRAME_HEIGHT + SLOT_ORIGIN_TOP;
+        let slot_top = 720.0 - BAR_EDGE_MARGIN - FRAME_HEIGHT + SLOT_ORIGIN_TOP;
         let slot_left = frame_left + SLOT_ORIGIN_LEFT + slot_index as f32 * SLOT_STRIDE;
         (
             slot_left,

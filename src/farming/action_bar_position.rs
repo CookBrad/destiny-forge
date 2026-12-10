@@ -120,8 +120,8 @@ mod tests {
     use crate::overworld::movement::OverworldPlayer;
 
     use super::{
-        move_action_bar_away_from_player_near_bottom, ActionBarHud, ActionBarScreenEdge,
-        BAR_EDGE_MARGIN,
+        distance_from_bottom_of_screen, move_action_bar_away_from_player_near_bottom,
+        ActionBarHud, ActionBarScreenEdge, BAR_EDGE_MARGIN,
     };
 
     const WINDOW_WIDTH: f32 = 1280.0;
@@ -185,6 +185,83 @@ mod tests {
         assert_eq!(root_node(&mut app).bottom, Val::Auto);
     }
 
+    #[test]
+    fn a_non_finite_player_camera_or_window_height_has_no_bottom_distance() {
+        assert_eq!(distance_from_bottom_of_screen(f32::NAN, 0.0, 720.0, 1.0), None);
+        assert_eq!(
+            distance_from_bottom_of_screen(0.0, f32::INFINITY, 720.0, 1.0),
+            None
+        );
+        assert_eq!(
+            distance_from_bottom_of_screen(0.0, 0.0, f32::NEG_INFINITY, 1.0),
+            None
+        );
+    }
+
+    #[test]
+    fn a_zero_negative_or_nan_projection_scale_has_no_bottom_distance() {
+        assert_eq!(distance_from_bottom_of_screen(0.0, 0.0, 720.0, 0.0), None);
+        assert_eq!(distance_from_bottom_of_screen(0.0, 0.0, 720.0, -1.0), None);
+        assert_eq!(distance_from_bottom_of_screen(0.0, 0.0, 720.0, f32::NAN), None);
+    }
+
+    #[test]
+    fn a_missing_player_camera_or_window_leaves_the_action_bar_edge_unchanged() {
+        let mut missing_player = position_app(0.0, 0.0, 1.0);
+        despawn_players(&mut missing_player);
+        missing_player.update();
+        assert_eq!(screen_edge(&missing_player), ActionBarScreenEdge::Bottom);
+        assert_eq!(
+            root_node(&mut missing_player).bottom,
+            Val::Px(BAR_EDGE_MARGIN)
+        );
+        assert_eq!(root_node(&mut missing_player).top, Val::Auto);
+
+        let mut missing_camera = position_app(0.0, 0.0, 1.0);
+        despawn_cameras(&mut missing_camera);
+        missing_camera.update();
+        assert_eq!(screen_edge(&missing_camera), ActionBarScreenEdge::Bottom);
+        assert_eq!(
+            root_node(&mut missing_camera).bottom,
+            Val::Px(BAR_EDGE_MARGIN)
+        );
+
+        let mut missing_window = position_app(0.0, 0.0, 1.0);
+        despawn_windows(&mut missing_window);
+        missing_window.update();
+        assert_eq!(screen_edge(&missing_window), ActionBarScreenEdge::Bottom);
+        assert_eq!(
+            root_node(&mut missing_window).bottom,
+            Val::Px(BAR_EDGE_MARGIN)
+        );
+    }
+
+    #[test]
+    fn a_nonzero_camera_y_moves_the_bar_to_the_top_at_the_ninety_two_pixel_boundary() {
+        let mut at_boundary = position_app(-168.0, 100.0, 1.0);
+        at_boundary.update();
+        assert_eq!(screen_edge(&at_boundary), ActionBarScreenEdge::Top);
+        assert_eq!(root_node(&mut at_boundary).top, Val::Px(BAR_EDGE_MARGIN));
+
+        let mut outside = position_app(-167.0, 100.0, 1.0);
+        outside.update();
+        assert_eq!(screen_edge(&outside), ActionBarScreenEdge::Bottom);
+        assert_eq!(root_node(&mut outside).bottom, Val::Px(BAR_EDGE_MARGIN));
+    }
+
+    #[test]
+    fn a_projection_scale_other_than_one_moves_the_bar_to_the_top_at_the_ninety_two_pixel_boundary() {
+        let mut at_boundary = position_app(-804.0, 0.0, 3.0);
+        at_boundary.update();
+        assert_eq!(screen_edge(&at_boundary), ActionBarScreenEdge::Top);
+        assert_eq!(root_node(&mut at_boundary).top, Val::Px(BAR_EDGE_MARGIN));
+
+        let mut outside = position_app(-801.0, 0.0, 3.0);
+        outside.update();
+        assert_eq!(screen_edge(&outside), ActionBarScreenEdge::Bottom);
+        assert_eq!(root_node(&mut outside).bottom, Val::Px(BAR_EDGE_MARGIN));
+    }
+
     fn position_app(player_y: f32, camera_y: f32, projection_scale: f32) -> App {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
@@ -241,4 +318,37 @@ mod tests {
             .query_filtered::<Entity, With<ActionBarHud>>()
             .single(app.world())
     }
+    fn despawn_players(app: &mut App) {
+        let players: Vec<Entity> = app
+            .world_mut()
+            .query_filtered::<Entity, With<OverworldPlayer>>()
+            .iter(app.world())
+            .collect();
+        for player in players {
+            app.world_mut().entity_mut(player).despawn();
+        }
+    }
+
+    fn despawn_cameras(app: &mut App) {
+        let cameras: Vec<Entity> = app
+            .world_mut()
+            .query_filtered::<Entity, With<Camera2d>>()
+            .iter(app.world())
+            .collect();
+        for camera in cameras {
+            app.world_mut().entity_mut(camera).despawn();
+        }
+    }
+
+    fn despawn_windows(app: &mut App) {
+        let windows: Vec<Entity> = app
+            .world_mut()
+            .query_filtered::<Entity, With<PrimaryWindow>>()
+            .iter(app.world())
+            .collect();
+        for window in windows {
+            app.world_mut().entity_mut(window).despawn();
+        }
+    }
+
 }
