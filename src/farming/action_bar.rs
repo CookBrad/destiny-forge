@@ -21,6 +21,18 @@ pub(super) fn clear_emptied_action_bar_slots(
     }
 }
 
+fn held_stack_was_emptied(
+    action_bar: &ActionBar,
+    inventory: &Inventory,
+    slot_index: usize,
+) -> bool {
+    let Ok(Some(inventory_index)) = action_bar.held_inventory_slot(slot_index) else {
+        return false;
+    };
+    let stack = inventory.slots[inventory_index];
+    stack.material.is_none() || stack.count == 0
+}
+
 pub(super) fn equip_hand_when_selected_action_bar_slot_clears(
     action_bar: Res<ActionBar>,
     mut equipped_tool: ResMut<EquippedTool>,
@@ -37,18 +49,6 @@ pub(super) fn equip_hand_when_selected_action_bar_slot_clears(
     if previous_held_inventory_slot.is_some() && held_inventory_slot.is_none() {
         equip_hand_if_needed(&mut equipped_tool);
     }
-}
-
-fn held_stack_was_emptied(
-    action_bar: &ActionBar,
-    inventory: &Inventory,
-    slot_index: usize,
-) -> bool {
-    let Ok(Some(inventory_index)) = action_bar.held_inventory_slot(slot_index) else {
-        return false;
-    };
-    let stack = inventory.slots[inventory_index];
-    stack.material.is_none() || stack.count == 0
 }
 
 fn equip_hand_if_needed(equipped_tool: &mut EquippedTool) {
@@ -442,21 +442,21 @@ mod tests {
         app
     }
 
-    fn clear_emptied_slots_app() -> App {
-        let mut app = App::new();
-        app.add_plugins(MinimalPlugins)
-            .init_resource::<Inventory>()
-            .init_resource::<ActionBar>()
-            .add_systems(Update, clear_emptied_action_bar_slots);
-        app
-    }
-
     fn clear_emptied_slots_and_equip_hand_app() -> App {
         let mut app = clear_emptied_slots_app();
         app.init_resource::<EquippedTool>().add_systems(
             Update,
             equip_hand_when_selected_action_bar_slot_clears.after(clear_emptied_action_bar_slots),
         );
+        app
+    }
+
+    fn clear_emptied_slots_app() -> App {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<Inventory>()
+            .init_resource::<ActionBar>()
+            .add_systems(Update, clear_emptied_action_bar_slots);
         app
     }
 
