@@ -1,44 +1,11 @@
 use bevy::prelude::*;
 
-use super::forge_window::{handle_forge_close_input, ForgeWindowOpen};
-use super::inventory_window::{toggle_inventory_window, InventoryWindowOpen};
-use super::menu::{cleanup_pause_menu, pause_game_time, resume_game_time, spawn_pause_menu};
-use super::pause_audio::{handle_pause_audio_input, sync_pause_audio_display};
+use super::forge_window::ForgeWindowOpen;
+use super::inventory_window::InventoryWindowOpen;
 use crate::core::{GameState, OverworldPlayState};
 use crate::input::{Action, ActionState};
 
-pub struct OverworldPausePlugin;
-
-impl Plugin for OverworldPausePlugin {
-    fn build(&self, app: &mut App) {
-        app.add_systems(
-            OnEnter(OverworldPlayState::Paused),
-            (pause_game_time, spawn_pause_menu),
-        )
-        .add_systems(
-            OnExit(OverworldPlayState::Paused),
-            (resume_game_time, cleanup_pause_menu),
-        )
-        .add_systems(
-            Update,
-            (
-                open_overworld_pause_menu.run_if(in_state(OverworldPlayState::Running)),
-                (resume_overworld, leave_overworld_to_title)
-                    .run_if(in_state(OverworldPlayState::Paused)),
-            )
-                .before(toggle_inventory_window)
-                .before(handle_forge_close_input),
-        )
-        .add_systems(
-            Update,
-            (handle_pause_audio_input, sync_pause_audio_display)
-                .chain()
-                .run_if(in_state(OverworldPlayState::Paused)),
-        );
-    }
-}
-
-fn open_overworld_pause_menu(
+pub(super) fn open_overworld_pause_menu(
     actions: Res<ActionState>,
     inventory: Res<InventoryWindowOpen>,
     forge: Res<ForgeWindowOpen>,
@@ -49,7 +16,7 @@ fn open_overworld_pause_menu(
     }
 }
 
-fn resume_overworld(
+pub(super) fn resume_overworld(
     actions: Res<ActionState>,
     inventory: Res<InventoryWindowOpen>,
     mut next_play: ResMut<NextState<OverworldPlayState>>,
@@ -59,7 +26,7 @@ fn resume_overworld(
     }
 }
 
-fn leave_overworld_to_title(
+pub(super) fn leave_overworld_to_title(
     actions: Res<ActionState>,
     mut next_game: ResMut<NextState<GameState>>,
 ) {
@@ -74,9 +41,8 @@ mod tests {
     use bevy::prelude::*;
     use bevy::state::app::StatesPlugin;
 
-    use super::OverworldPausePlugin;
     use crate::audio::AudioSettings;
-    use crate::core::{GameState, OverworldPlayState, ProfileDirty};
+    use crate::core::{DungeonPlayState, GamePaused, GameState, OverworldPlayState, ProfileDirty};
     use crate::input::InputPlugin;
     use crate::items::Inventory;
     use crate::player::{Loadout, Wallet};
@@ -87,6 +53,7 @@ mod tests {
         toggle_inventory_window, InventorySelectedSlot, InventoryWindowOpen,
     };
     use crate::ui::menu::PauseMenu;
+    use crate::ui::plugin::add_pause_systems;
 
     #[test]
     fn escape_in_the_overworld_opens_the_pause_menu_and_pauses_time() {
@@ -182,7 +149,9 @@ mod tests {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin, InputPlugin))
             .init_state::<GameState>()
+            .add_sub_state::<DungeonPlayState>()
             .add_sub_state::<OverworldPlayState>()
+            .add_computed_state::<GamePaused>()
             .init_resource::<InventoryWindowOpen>()
             .init_resource::<InventorySelectedSlot>()
             .init_resource::<ForgeWindowOpen>()
@@ -192,12 +161,12 @@ mod tests {
             .init_resource::<Wallet>()
             .init_resource::<AudioSettings>()
             .init_resource::<ProfileDirty>()
-            .add_plugins(OverworldPausePlugin)
             .add_systems(
                 Update,
                 (toggle_inventory_window, handle_forge_close_input)
                     .run_if(in_state(GameState::Overworld)),
             );
+        add_pause_systems(&mut app);
         app.world_mut()
             .resource_mut::<NextState<GameState>>()
             .set(GameState::Overworld);

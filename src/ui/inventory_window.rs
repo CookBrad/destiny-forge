@@ -986,6 +986,29 @@ mod tests {
         assert!(!should_resume_time(&GameState::Dungeon, Some(&paused), None));
     }
 
+    #[test]
+    fn clicking_the_close_button_while_the_overworld_is_paused_closes_the_inventory_and_keeps_time_paused()
+    {
+        let mut app = inventory_toggle_app(Wallet::default(), crate::ui::forge_window::ForgeWindowOpen(false));
+        app.insert_resource(State::new(OverworldPlayState::Paused))
+            .add_systems(Update, handle_inventory_close_button);
+        press(&mut app, &[KeyCode::KeyI]);
+        app.update();
+        assert!(app.world().resource::<InventoryWindowOpen>().0);
+        press(&mut app, &[]);
+        let mut buttons = app
+            .world_mut()
+            .query_filtered::<&mut Interaction, With<InventoryCloseButton>>();
+        *buttons.single_mut(app.world_mut()) = Interaction::Pressed;
+
+        app.update();
+
+        assert!(!app.world().resource::<InventoryWindowOpen>().0);
+        let mut windows = app.world_mut().query::<&InventoryWindow>();
+        assert_eq!(windows.iter(app.world()).count(), 0);
+        assert!(app.world().resource::<Time<Virtual>>().is_paused());
+    }
+
     fn app_with_two_stews_and_e_pressed(game: GameState) -> App {
         let mut app = App::new();
         let mut inventory = Inventory::default();

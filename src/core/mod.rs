@@ -18,5 +18,5 @@ pub use memory::{
 pub(crate) use memory::TempSaveRoot;
 pub use plugin::CorePlugin;
 pub use season::{CalendarDate, CalendarRules, Season, SeasonRollover};
-pub use state::{DungeonPlayState, GameState, OverworldPlayState};
+pub use state::{DungeonPlayState, GamePaused, GameState, OverworldPlayState};
 pub use teardown::DungeonUiTeardown;
