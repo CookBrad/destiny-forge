@@ -119,7 +119,9 @@ mod tests {
     use crate::ui::forge_window::ForgeWindowOpen;
     use crate::ui::inventory_window::{InventorySlot, InventoryWindowOpen};
 
-    use super::super::action_bar_art::{ActionBarSlotCount, ActionBarSlotIcon, ActionBarSlotIndex};
+    use super::super::action_bar_art::{
+        ActionBarSlotCount, ActionBarSlotHoeIcon, ActionBarSlotIndex,
+    };
     use super::FarmingPlugin;
 
     const FRAME_WIDTH: f32 = 498.0;
@@ -158,7 +160,7 @@ mod tests {
             Ok(Some(10))
         );
         assert_eq!(icon_visibility(&mut app, 6), Visibility::Visible);
-        assert_eq!(icon_color(&mut app, 6), Color::srgb(0.55, 0.4, 0.22));
+        assert_eq!(icon_image_path(&mut app, 6), "ui/tools/hoe_t1.png");
         assert_eq!(count_label(&mut app, 6), "");
     }
 
@@ -207,22 +209,26 @@ mod tests {
         icon(app, slot_index).0
     }
 
-    fn icon(app: &mut App, slot_index: usize) -> (Visibility, Color) {
+    fn icon(app: &mut App, slot_index: usize) -> (Visibility, Handle<Image>) {
         let slot = slot_entity(app, slot_index);
-        let mut icons = app.world_mut().query_filtered::<(
-            &Visibility,
-            &BackgroundColor,
-            &Parent,
-        ), With<ActionBarSlotIcon>>();
-        let (visibility, background, _) = icons
+        let mut icons = app
+            .world_mut()
+            .query_filtered::<(&Visibility, &ImageNode, &Parent), With<ActionBarSlotHoeIcon>>();
+        let (visibility, image, _) = icons
             .iter(app.world())
             .find(|(_, _, parent)| parent.get() == slot)
-            .expect("slot icon");
-        (*visibility, background.0)
+            .expect("hoe slot icon");
+        (*visibility, image.image.clone())
     }
 
-    fn icon_color(app: &mut App, slot_index: usize) -> Color {
-        icon(app, slot_index).1
+    fn icon_image_path(app: &mut App, slot_index: usize) -> String {
+        icon(app, slot_index)
+            .1
+            .path()
+            .expect("action bar image keeps its asset path")
+            .path()
+            .to_string_lossy()
+            .into_owned()
     }
 
     fn slot_entity(app: &mut App, slot_index: usize) -> Entity {
@@ -306,5 +312,4 @@ mod tests {
         mouse.release(MouseButton::Left);
         app.world_mut().insert_resource(mouse);
     }
-
 }
