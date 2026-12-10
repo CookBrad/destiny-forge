@@ -252,6 +252,47 @@ mod tests {
     }
 
     #[test]
+    fn swapping_held_inventory_slots_exchanges_two_assignments() {
+        let mut action_bar = ActionBar::default();
+        action_bar.assign_held_inventory_slot(0, 1).unwrap();
+        action_bar.assign_held_inventory_slot(2, 4).unwrap();
+
+        assert_eq!(action_bar.swap_held_inventory_slots(0, 2), Ok(()));
+        assert_eq!(action_bar.held_inventory_slot(0), Ok(Some(4)));
+        assert_eq!(action_bar.held_inventory_slot(2), Ok(Some(1)));
+    }
+
+    #[test]
+    fn swapping_an_out_of_range_held_slot_returns_an_error_and_leaves_prior_contents() {
+        let mut action_bar = ActionBar::default();
+        action_bar.assign_held_inventory_slot(0, 1).unwrap();
+        action_bar.assign_held_inventory_slot(2, 4).unwrap();
+        let prior_contents = action_bar;
+
+        assert_eq!(
+            action_bar.swap_held_inventory_slots(ACTION_BAR_SLOT_COUNT, 0),
+            Err(ActionBarHeldSlotOutOfRange)
+        );
+        assert_eq!(
+            action_bar.swap_held_inventory_slots(0, usize::MAX),
+            Err(ActionBarHeldSlotOutOfRange)
+        );
+        assert_eq!(action_bar, prior_contents);
+    }
+
+    #[test]
+    fn the_action_bar_slot_holding_an_inventory_slot_is_found_or_none() {
+        let mut action_bar = ActionBar::default();
+        action_bar.assign_held_inventory_slot(3, 7).unwrap();
+
+        assert_eq!(
+            action_bar.action_bar_slot_holding_inventory_slot(7),
+            Some(3)
+        );
+        assert_eq!(action_bar.action_bar_slot_holding_inventory_slot(8), None);
+    }
+
+    #[test]
     fn clearing_a_held_slot_removes_only_that_inventory_index() {
         let mut action_bar = ActionBar::default();
         action_bar.assign_held_inventory_slot(1, 4).unwrap();

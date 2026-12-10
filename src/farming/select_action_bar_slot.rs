@@ -116,7 +116,8 @@ pub(super) fn select_action_bar_slot_from_click(
     if !actions.just_pressed(Action::PrimaryButton) {
         return;
     }
-    let Some(slot_index) = super::action_bar_drag::drop_slot_from_cursor(&windows, *screen_edge)
+    let Some(slot_index) =
+        super::action_bar_drag::action_bar_slot_under_cursor(&windows, *screen_edge)
     else {
         return;
     };
@@ -215,6 +216,31 @@ mod tests {
         let slot_top = 720.0 - edge_margin - frame_height + slot_origin_top;
         let slot_left = frame_left + slot_origin_left + slot_index as f32 * slot_stride;
         Vec2::new(slot_left + slot_size * 0.5, slot_top + slot_size * 0.5)
+    }
+
+    #[test]
+    fn clicking_off_the_action_bar_leaves_the_selected_slot_unchanged() {
+        let mut app = overworld_selection_app();
+        app.world_mut()
+            .resource_mut::<ActionBar>()
+            .select_slot(2)
+            .expect("valid slot");
+        app.init_resource::<crate::farming::action_bar_position::ActionBarScreenEdge>()
+            .add_systems(
+                Update,
+                select_action_bar_slot_from_click.run_if(in_state(GameState::Overworld)),
+            );
+        let mut window = Window {
+            resolution: bevy::window::WindowResolution::new(1280.0, 720.0),
+            ..default()
+        };
+        window.set_cursor_position(Some(Vec2::new(40.0, 40.0)));
+        app.world_mut().spawn((window, bevy::window::PrimaryWindow));
+        app.world_mut()
+            .resource_mut::<ButtonInput<bevy::input::mouse::MouseButton>>()
+            .press(bevy::input::mouse::MouseButton::Left);
+        app.update();
+        assert_eq!(app.world().resource::<ActionBar>().selected_slot(), 2);
     }
 
     #[test]

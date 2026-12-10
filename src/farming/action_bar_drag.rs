@@ -44,7 +44,7 @@ pub(super) fn start_action_bar_drag(
         drag.from_inventory_slot = Some(inventory_index);
         return;
     }
-    let Some(slot_index) = drop_slot_from_cursor(&windows, *screen_edge) else {
+    let Some(slot_index) = action_bar_slot_under_cursor(&windows, *screen_edge) else {
         return;
     };
     if !action_bar_slot_holds_an_item(&action_bar, &inventory, slot_index) {
@@ -206,7 +206,7 @@ pub(super) fn release_action_bar_drag(
     if !drag_is_active(&drag) {
         return;
     }
-    if let Some(target_slot) = drop_slot_from_cursor(&windows, *screen_edge) {
+    if let Some(target_slot) = action_bar_slot_under_cursor(&windows, *screen_edge) {
         apply_drop_on_action_bar_slot(&mut action_bar, &mut inventory, &drag, target_slot);
     }
     drag.from_inventory_slot = None;
@@ -275,7 +275,7 @@ fn swap_inventory_stacks(inventory: &mut Inventory, first: usize, second: usize)
     inventory.slots.swap(first, second);
 }
 
-pub(super) fn drop_slot_from_cursor(
+pub(super) fn action_bar_slot_under_cursor(
     windows: &Query<&Window, With<PrimaryWindow>>,
     screen_edge: ActionBarScreenEdge,
 ) -> Option<usize> {
@@ -347,9 +347,10 @@ mod tests {
 
     use super::{
         action_bar_slot_at_cursor, clear_action_bar_drag, drag_source_from_slot,
-        release_action_bar_drag, start_action_bar_drag, update_action_bar_drag_ghost,
-        ActionBarDrag, ActionBarDragGhost, BAR_EDGE_MARGIN, FRAME_HEIGHT, FRAME_WIDTH, GHOST_SIZE,
-        SLOT_ORIGIN_LEFT, SLOT_ORIGIN_TOP, SLOT_SIZE, SLOT_STRIDE,
+        drop_inventory_slot_on_action_bar, release_action_bar_drag, start_action_bar_drag,
+        update_action_bar_drag_ghost, ActionBarDrag, ActionBarDragGhost, BAR_EDGE_MARGIN,
+        FRAME_HEIGHT, FRAME_WIDTH, GHOST_SIZE, SLOT_ORIGIN_LEFT, SLOT_ORIGIN_TOP, SLOT_SIZE,
+        SLOT_STRIDE,
     };
     use crate::farming::action_bar_position::ActionBarScreenEdge;
 
@@ -720,6 +721,76 @@ mod tests {
         let action_bar = app.world().resource::<ActionBar>();
         assert_eq!(action_bar.held_inventory_slot(0), Ok(Some(4)));
         assert_eq!(action_bar.held_inventory_slot(2), Ok(Some(1)));
+    }
+
+    #[test]
+    fn dropping_an_inventory_slot_already_on_the_bar_swaps_bar_assignments_and_leaves_inventory_unchanged(
+    ) {
+        let mut action_bar = ActionBar::default();
+        action_bar
+            .assign_held_inventory_slot(0, 1)
+            .expect("valid assignment");
+        action_bar
+            .assign_held_inventory_slot(2, 4)
+            .expect("valid assignment");
+        let mut inventory = Inventory::default();
+        inventory.slots[1].material = Some(MaterialId::Hoe);
+        inventory.slots[1].count = 1;
+        inventory.slots[4].material = Some(MaterialId::WateringCan);
+        inventory.slots[4].count = 1;
+        let inventory_before = inventory.clone();
+
+        drop_inventory_slot_on_action_bar(&mut action_bar, &mut inventory, 1, 2);
+
+        assert_eq!(action_bar.held_inventory_slot(0), Ok(Some(4)));
+        assert_eq!(action_bar.held_inventory_slot(2), Ok(Some(1)));
+        assert_eq!(inventory, inventory_before);
+    }
+
+    #[test]
+    fn dropping_an_inventory_slot_onto_the_bar_slot_that_already_holds_it_changes_nothing() {
+        let mut action_bar = ActionBar::default();
+        action_bar
+            .assign_held_inventory_slot(0, 3)
+            .expect("valid assignment");
+        let mut inventory = Inventory::default();
+        inventory.slots[3].material = Some(MaterialId::Hoe);
+        inventory.slots[3].count = 1;
+        let action_bar_before = action_bar;
+        let inventory_before = inventory.clone();
+
+        drop_inventory_slot_on_action_bar(&mut action_bar, &mut inventory, 3, 0);
+
+        assert_eq!(action_bar, action_bar_before);
+        assert_eq!(inventory, inventory_before);
+    }
+
+    #[test]
+    fn pressing_an_empty_bar_slot_starts_no_bar_drag() {
+        let mut app = app_with_open_inventory();
+        spawn_primary_window(&mut app, slot_center(1));
+        press_primary(&mut app);
+        app.update();
+        assert_eq!(
+            app.world().resource::<ActionBarDrag>().from_action_bar_slot,
+            None
+        );
+    }
+
+    #[test]
+    fn pressing_a_bar_slot_that_points_at_an_empty_stack_starts_no_bar_drag() {
+        let mut app = app_with_open_inventory();
+        app.world_mut()
+            .resource_mut::<ActionBar>()
+            .assign_held_inventory_slot(1, 6)
+            .expect("valid assignment");
+        spawn_primary_window(&mut app, slot_center(1));
+        press_primary(&mut app);
+        app.update();
+        assert_eq!(
+            app.world().resource::<ActionBarDrag>().from_action_bar_slot,
+            None
+        );
     }
 
     #[test]
