@@ -1,6 +1,8 @@
 use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
 
+use crate::input::{Action, ActionState};
 use crate::items::{Inventory, MaterialId};
 
 use super::action_bar::ACTION_BAR_SLOT_COUNT;
@@ -103,6 +105,25 @@ fn homestead_tool_for_material(material: MaterialId) -> Option<HomesteadTool> {
     }
 }
 
+pub(super) fn select_action_bar_slot_from_click(
+    actions: Res<ActionState>,
+    inventory: Res<Inventory>,
+    mut action_bar: ResMut<ActionBar>,
+    mut equipped_tool: ResMut<EquippedTool>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    screen_edge: Res<crate::farming::action_bar_position::ActionBarScreenEdge>,
+) {
+    if !actions.just_pressed(Action::PrimaryButton) {
+        return;
+    }
+    let Some(slot_index) =
+        super::action_bar_drag::action_bar_slot_under_cursor(&windows, *screen_edge)
+    else {
+        return;
+    };
+    select_action_bar_slot(&mut action_bar, &inventory, &mut equipped_tool, slot_index);
+}
+
 pub(super) fn cycle_action_bar_slot_from_mouse_wheel(
     mut mouse_wheels: EventReader<MouseWheel>,
     inventory: Res<Inventory>,
@@ -146,7 +167,8 @@ mod tests {
     use super::super::action_bar::ACTION_BAR_SLOT_COUNT;
     use super::{
         cycle_action_bar_slot_from_mouse_wheel, homestead_tool_for_held_stack,
-        homestead_tool_for_material, select_action_bar_slot_from_number_keys,
+        homestead_tool_for_material, select_action_bar_slot_from_click,
+        select_action_bar_slot_from_number_keys,
     };
     use crate::core::{GameState, PlayerProfile, ProfileDirty, ToolEnergy};
     use crate::farming::action_bar::ActionBar;
@@ -160,6 +182,66 @@ mod tests {
     use crate::overworld::movement::OverworldPlayer;
     use crate::ui::forge_window::{forge_closed, ForgeWindowOpen};
     use crate::ui::inventory_window::{inventory_closed, InventoryWindowOpen};
+
+    #[test]
+    fn clicking_an_action_bar_slot_selects_it() {
+        let mut app = overworld_selection_app();
+        app.init_resource::<crate::farming::action_bar_position::ActionBarScreenEdge>()
+            .add_systems(
+                Update,
+                select_action_bar_slot_from_click.run_if(in_state(GameState::Overworld)),
+            );
+        let mut window = Window {
+            resolution: bevy::window::WindowResolution::new(1280.0, 720.0),
+            ..default()
+        };
+        window.set_cursor_position(Some(bottom_slot_center(3)));
+        app.world_mut().spawn((window, bevy::window::PrimaryWindow));
+        app.world_mut()
+            .resource_mut::<ButtonInput<bevy::input::mouse::MouseButton>>()
+            .press(bevy::input::mouse::MouseButton::Left);
+        app.update();
+        assert_eq!(app.world().resource::<ActionBar>().selected_slot(), 3);
+    }
+
+    fn bottom_slot_center(slot_index: usize) -> Vec2 {
+        let frame_width = 498.0;
+        let frame_height = 78.0;
+        let slot_size = 54.0;
+        let slot_origin_left = 12.0;
+        let slot_origin_top = 12.0;
+        let slot_stride = 60.0;
+        let edge_margin = 14.0;
+        let frame_left = (1280.0 - frame_width) * 0.5;
+        let slot_top = 720.0 - edge_margin - frame_height + slot_origin_top;
+        let slot_left = frame_left + slot_origin_left + slot_index as f32 * slot_stride;
+        Vec2::new(slot_left + slot_size * 0.5, slot_top + slot_size * 0.5)
+    }
+
+    #[test]
+    fn clicking_off_the_action_bar_leaves_the_selected_slot_unchanged() {
+        let mut app = overworld_selection_app();
+        app.world_mut()
+            .resource_mut::<ActionBar>()
+            .select_slot(2)
+            .expect("valid slot");
+        app.init_resource::<crate::farming::action_bar_position::ActionBarScreenEdge>()
+            .add_systems(
+                Update,
+                select_action_bar_slot_from_click.run_if(in_state(GameState::Overworld)),
+            );
+        let mut window = Window {
+            resolution: bevy::window::WindowResolution::new(1280.0, 720.0),
+            ..default()
+        };
+        window.set_cursor_position(Some(Vec2::new(40.0, 40.0)));
+        app.world_mut().spawn((window, bevy::window::PrimaryWindow));
+        app.world_mut()
+            .resource_mut::<ButtonInput<bevy::input::mouse::MouseButton>>()
+            .press(bevy::input::mouse::MouseButton::Left);
+        app.update();
+        assert_eq!(app.world().resource::<ActionBar>().selected_slot(), 2);
+    }
 
     #[test]
     fn number_keys_and_the_numpad_select_slots_zero_through_seven() {
@@ -500,6 +582,7 @@ mod tests {
     fn overworld_harvest_app() -> App {
         let mut app = overworld_selection_app();
         app.init_resource::<ToolEnergy>()
+            .init_resource::<crate::farming::action_bar_position::ActionBarScreenEdge>()
             .insert_resource(ProfileDirty(false))
             .init_resource::<PlayerProfile>()
             .add_systems(Update, use_homestead_tool);
