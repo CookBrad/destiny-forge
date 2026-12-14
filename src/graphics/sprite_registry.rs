@@ -131,6 +131,10 @@ impl SpriteRegistry {
     pub fn set(&self, set_id: &str) -> Option<&SpriteSetRecord> {
         self.sets.iter().find(|set| set.set_id == set_id)
     }
+
+    pub fn empty() -> Self {
+        Self { sets: Vec::new() }
+    }
 }
 
 fn keep_first_set(sets: Vec<SpriteSetRecord>) -> Vec<SpriteSetRecord> {

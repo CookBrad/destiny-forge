@@ -34,8 +34,8 @@ impl CropKind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Turnip => "Turnip",
-            Self::Potato => "Potato",
+            Self::Turnip => "Glimmerbulb",
+            Self::Potato => "Lumen Tuber",
         }
     }
 }

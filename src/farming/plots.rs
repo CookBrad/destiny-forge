@@ -4,6 +4,8 @@ use crate::graphics::{world_transform, TILE};
 use crate::overworld::layout::{tile_center, OverworldEntity};
 use crate::overworld::sprites::OverworldArt;
 
+use super::crop_art::{CropGlow, CropPulse};
+
 use crate::core::SavedCropPlot;
 
 use super::crops::{advance_plot_day, CropKind, PlotStage};
@@ -93,6 +95,18 @@ fn spawn_one_plot(
                 Transform::from_translation(Vec3::new(0.0, 0.0, 0.2)),
                 Visibility::Hidden,
                 CropPlantSprite,
+                CropPulse::default(),
+                OverworldEntity,
+            ));
+            parent.spawn((
+                Sprite {
+                    image: art.grass.clone(),
+                    color: Color::WHITE,
+                    ..default()
+                },
+                Transform::from_translation(Vec3::new(0.0, 0.0, 0.35)),
+                Visibility::Hidden,
+                CropGlow,
                 OverworldEntity,
             ));
             parent.spawn((
@@ -377,11 +391,11 @@ mod tests {
         let plant_visibility = *app.world().get::<Visibility>(plant).unwrap();
         let water_color = app.world().get::<Sprite>(water).unwrap().color;
         let water_visibility = *app.world().get::<Visibility>(water).unwrap();
-        let grass = app.world().resource::<OverworldArt>().grass.clone();
+        let expected = painted_seed_frame(&mut app);
 
         assert_eq!(soil_color, Color::srgb(0.16, 0.14, 0.18));
-        assert_eq!(plant_image, grass);
-        assert_eq!(plant_color, Color::srgb(0.85, 0.7, 0.95));
+        assert_eq!(plant_image, expected);
+        assert_eq!(plant_color, Color::WHITE);
         assert_eq!(plant_offset_y, -TILE * 0.02);
         assert_eq!(plant_visibility, Visibility::Visible);
         assert_eq!(water_color, Color::srgba(0.4, 0.65, 0.95, 0.65));
@@ -393,7 +407,17 @@ mod tests {
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Image>()
             .init_asset::<TextureAtlasLayout>()
-            .add_systems(Update, sync_plot_visuals);
+            .init_resource::<crate::graphics::sprite_registry::PaintedMipmapQueue>()
+            .insert_resource(crate::graphics::sprite_registry::SpriteRegistry::load())
+            .insert_resource(crate::core::Season::Spring)
+            .add_systems(
+                Update,
+                (
+                    sync_plot_visuals,
+                    crate::farming::crop_art::show_painted_crops,
+                )
+                    .chain(),
+            );
         let art = app.world_mut().resource_scope(
             |world, mut layouts: Mut<Assets<TextureAtlasLayout>>| {
                 world.resource_scope(|world, mut images: Mut<Assets<Image>>| {
@@ -436,6 +460,7 @@ mod tests {
                         Transform::from_translation(Vec3::new(0.0, 0.0, 0.2)),
                         Visibility::Hidden,
                         CropPlantSprite,
+                        crate::farming::crop_art::CropPulse::default(),
                     ))
                     .id();
                 water = parent
@@ -458,5 +483,30 @@ mod tests {
             watered: true,
         };
         (plot, plant, water)
+    }
+
+    fn painted_seed_frame(app: &mut App) -> Handle<Image> {
+        app.world_mut()
+            .resource_scope(|world, server: Mut<AssetServer>| {
+                let registry = world
+                    .resource::<crate::graphics::sprite_registry::SpriteRegistry>()
+                    .clone();
+                let mut mipmaps =
+                    world.resource_mut::<crate::graphics::sprite_registry::PaintedMipmapQueue>();
+                crate::farming::crop_art::painted_crop_frame(
+                    &registry,
+                    &server,
+                    &mut mipmaps,
+                    crate::core::Season::Spring,
+                    PlotStage::Growing {
+                        crop: CropKind::Turnip,
+                        days: 0,
+                        watered: true,
+                    },
+                    0.0,
+                )
+                .expect("seed painting")
+                .image
+            })
     }
 }
