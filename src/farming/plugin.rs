@@ -19,6 +19,7 @@ use super::action_bar_drag::{
 use super::action_bar_position::{
     move_action_bar_away_from_player_near_bottom, ActionBarScreenEdge,
 };
+use super::crop_art::show_painted_crops;
 use super::plots::sync_plot_visuals;
 use super::select_action_bar_slot::{
     cycle_action_bar_slot_from_mouse_wheel, select_action_bar_slot_from_click,
@@ -115,8 +116,16 @@ impl Plugin for FarmingPlugin {
             )
             .add_systems(
                 Update,
+                show_painted_crops
+                    .after(sync_plot_visuals)
+                    .run_if(in_state(GameState::Overworld))
+                    .run_if(inventory_closed)
+                    .run_if(forge_closed),
+            )
+            .add_systems(
+                Update,
                 move_action_bar_away_from_player_near_bottom
-                    .after(crate::overworld::camera::follow_exploration_camera)
+                    .after(crate::overworld::camera::FollowExplorationCamera)
                     .run_if(in_state(GameState::Overworld)),
             );
     }
