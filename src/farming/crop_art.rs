@@ -6,7 +6,7 @@ use crate::graphics::sprite_registry::{
 };
 
 use super::crops::{CropKind, PlotStage};
-use super::plots::{CropPlantSprite, CropPlot, CropSoilSprite};
+use super::plots::{CropPlantSprite, CropPlot, CropSoilSprite, CropWaterSprite};
 
 #[derive(Component)]
 pub struct CropGlow;
@@ -95,8 +95,9 @@ pub(crate) fn show_painted_crops(
     >,
     mut glows: Query<
         (&mut Sprite, &mut Transform, &mut Visibility),
-        (With<CropGlow>, Without<CropPlantSprite>),
+        (With<CropGlow>, Without<CropPlantSprite>, Without<CropWaterSprite>),
     >,
+    mut waters: Query<&mut Visibility, (With<CropWaterSprite>, Without<CropPlantSprite>, Without<CropGlow>)>,
 ) {
     let (Some(registry), Some(season), Some(asset_server), Some(mut mipmaps)) =
         (registry, season, asset_server, mipmaps)
@@ -120,6 +121,11 @@ pub(crate) fn show_painted_crops(
         for child in children {
             paint_plant(&mut plants, child, painted.as_ref());
             paint_glow(&mut glows, child, painted.as_ref());
+            if painted.is_some() {
+                if let Ok(mut visibility) = waters.get_mut(child) {
+                    *visibility = Visibility::Hidden;
+                }
+            }
         }
     }
 }
@@ -170,7 +176,7 @@ fn paint_plant(
 fn paint_glow(
     glows: &mut Query<
         (&mut Sprite, &mut Transform, &mut Visibility),
-        (With<CropGlow>, Without<CropPlantSprite>),
+        (With<CropGlow>, Without<CropPlantSprite>, Without<CropWaterSprite>),
     >,
     child: Entity,
     painted: Option<&PaintedCropFrame>,

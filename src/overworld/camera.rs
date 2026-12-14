@@ -23,6 +23,9 @@ pub(crate) type ExplorationCameraFollow<'w, 's> = Query<
 pub const HOMESTEAD_PIXEL_ZOOM: f32 = 3.0;
 pub const FOREST_PIXEL_ZOOM: f32 = 1.0;
 
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FollowExplorationCamera;
+
 pub fn init_exploration_camera(
     map: Res<ExplorationMap>,
     player: Query<&Transform, (With<OverworldPlayer>, Without<Camera2d>)>,

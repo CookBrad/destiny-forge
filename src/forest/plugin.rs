@@ -33,7 +33,7 @@ impl Plugin for ForestPlugin {
                 exploration_movement,
                 tick_map_transition_cooldown,
                 animate_overworld_player,
-                follow_exploration_camera,
+                follow_exploration_camera.in_set(crate::overworld::camera::FollowExplorationCamera),
                 forest_interaction,
             )
                 .chain()

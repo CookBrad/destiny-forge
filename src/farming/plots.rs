@@ -399,7 +399,7 @@ mod tests {
         assert_eq!(plant_offset_y, -TILE * 0.02);
         assert_eq!(plant_visibility, Visibility::Visible);
         assert_eq!(water_color, Color::srgba(0.4, 0.65, 0.95, 0.65));
-        assert_eq!(water_visibility, Visibility::Visible);
+        assert_eq!(water_visibility, Visibility::Hidden);
     }
 
     fn app_with_homestead_art() -> App {

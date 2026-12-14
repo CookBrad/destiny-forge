@@ -125,7 +125,7 @@ impl Plugin for FarmingPlugin {
             .add_systems(
                 Update,
                 move_action_bar_away_from_player_near_bottom
-                    .after(crate::overworld::camera::follow_exploration_camera)
+                    .after(crate::overworld::camera::FollowExplorationCamera)
                     .run_if(in_state(GameState::Overworld)),
             );
     }
