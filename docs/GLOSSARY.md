@@ -406,6 +406,8 @@ Code uses these exact words for domain concepts, spelled as shown, with no abbre
 | --- | --- | --- |
 | Sprite set | `sprite_set` | One animation of frames for one action. |
 | Sprite registry | `sprites.ron` | The single registry of sprite sets. |
+| Sprite sampler | `SpriteSamplerKind` | Nearest for legacy pixel sets, or linear with mipmaps for a painted set. |
+| Source scale | `source_scale` | World units per source pixel. The homestead paint uses 1.0. A later bake at 8 pixels per world unit uses 0.125. |
 | Animation frame | `AnimationFrame`, `animation_frame` | One image in a sprite set. |
 | Canvas | `canvas` | The pixel area an action frame is drawn on. |
 | Facing | `facing` | Direction drawn; right-authored, left by flip. |
