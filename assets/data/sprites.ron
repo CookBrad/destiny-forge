@@ -7,7 +7,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_turnip_seed.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_turnip_seed_glow.png"],
         ),
         (
             set_id: "crop_turnip_seed_frost",
@@ -16,7 +16,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_turnip_seed_frost.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_turnip_seed_frost_glow.png"],
         ),
         (
             set_id: "crop_turnip_sprout",
@@ -25,7 +25,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_turnip_sprout.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_turnip_sprout_glow.png"],
         ),
         (
             set_id: "crop_turnip_sprout_frost",
@@ -34,7 +34,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_turnip_sprout_frost.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_turnip_sprout_frost_glow.png"],
         ),
         (
             set_id: "crop_turnip_growing",
@@ -43,7 +43,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_turnip_growing.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_turnip_growing_glow.png"],
         ),
         (
             set_id: "crop_turnip_growing_frost",
@@ -52,7 +52,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_turnip_growing_frost.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_turnip_growing_frost_glow.png"],
         ),
         (
             set_id: "crop_turnip_mature",
@@ -61,7 +61,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_turnip_mature.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_turnip_mature_glow.png"],
         ),
         (
             set_id: "crop_turnip_mature_frost",
@@ -70,7 +70,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_turnip_mature_frost.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_turnip_mature_frost_glow.png"],
         ),
         (
             set_id: "crop_turnip_ready",
@@ -79,7 +79,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_turnip_ready.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_turnip_ready_glow.png"],
         ),
         (
             set_id: "crop_turnip_ready_frost",
@@ -88,7 +88,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_turnip_ready_frost.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_turnip_ready_frost_glow.png"],
         ),
         (
             set_id: "crop_potato_seed",
@@ -97,7 +97,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_potato_seed.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_potato_seed_glow.png"],
         ),
         (
             set_id: "crop_potato_seed_frost",
@@ -106,7 +106,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_potato_seed_frost.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_potato_seed_frost_glow.png"],
         ),
         (
             set_id: "crop_potato_sprout",
@@ -115,7 +115,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_potato_sprout.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_potato_sprout_glow.png"],
         ),
         (
             set_id: "crop_potato_sprout_frost",
@@ -124,7 +124,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_potato_sprout_frost.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_potato_sprout_frost_glow.png"],
         ),
         (
             set_id: "crop_potato_growing",
@@ -133,7 +133,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_potato_growing.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_potato_growing_glow.png"],
         ),
         (
             set_id: "crop_potato_growing_frost",
@@ -142,7 +142,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_potato_growing_frost.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_potato_growing_frost_glow.png"],
         ),
         (
             set_id: "crop_potato_mature",
@@ -151,7 +151,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_potato_mature.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_potato_mature_glow.png"],
         ),
         (
             set_id: "crop_potato_mature_frost",
@@ -160,7 +160,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_potato_mature_frost.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_potato_mature_frost_glow.png"],
         ),
         (
             set_id: "crop_potato_ready",
@@ -169,7 +169,7 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_potato_ready.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_potato_ready_glow.png"],
         ),
         (
             set_id: "crop_potato_ready_frost",
@@ -178,7 +178,43 @@
             frame_seconds: 0.0,
             cell: (128, 128),
             frames: ["homestead/crops/crop_potato_ready_frost.png"],
-            glow_frames: [],
+            glow_frames: ["homestead/crops/crop_potato_ready_frost_glow.png"],
+        ),
+        (
+            set_id: "crop_turnip_ready_pulse",
+            sampler: LinearMipmap,
+            source_scale: 0.368,
+            frame_seconds: 0.15,
+            cell: (128, 128),
+            frames: ["homestead/crops/crop_turnip_ready_pulse_f0.png", "homestead/crops/crop_turnip_ready_pulse_f1.png", "homestead/crops/crop_turnip_ready_pulse_f2.png", "homestead/crops/crop_turnip_ready_pulse_f3.png"],
+            glow_frames: ["homestead/crops/crop_turnip_ready_pulse_f0_glow.png", "homestead/crops/crop_turnip_ready_pulse_f1_glow.png", "homestead/crops/crop_turnip_ready_pulse_f2_glow.png", "homestead/crops/crop_turnip_ready_pulse_f3_glow.png"],
+        ),
+        (
+            set_id: "crop_turnip_ready_pulse_frost",
+            sampler: LinearMipmap,
+            source_scale: 0.368,
+            frame_seconds: 0.15,
+            cell: (128, 128),
+            frames: ["homestead/crops/crop_turnip_ready_pulse_frost_f0.png", "homestead/crops/crop_turnip_ready_pulse_frost_f1.png", "homestead/crops/crop_turnip_ready_pulse_frost_f2.png", "homestead/crops/crop_turnip_ready_pulse_frost_f3.png"],
+            glow_frames: ["homestead/crops/crop_turnip_ready_pulse_frost_f0_glow.png", "homestead/crops/crop_turnip_ready_pulse_frost_f1_glow.png", "homestead/crops/crop_turnip_ready_pulse_frost_f2_glow.png", "homestead/crops/crop_turnip_ready_pulse_frost_f3_glow.png"],
+        ),
+        (
+            set_id: "crop_potato_ready_pulse",
+            sampler: LinearMipmap,
+            source_scale: 0.311,
+            frame_seconds: 0.15,
+            cell: (128, 128),
+            frames: ["homestead/crops/crop_potato_ready_pulse_f0.png", "homestead/crops/crop_potato_ready_pulse_f1.png", "homestead/crops/crop_potato_ready_pulse_f2.png", "homestead/crops/crop_potato_ready_pulse_f3.png"],
+            glow_frames: ["homestead/crops/crop_potato_ready_pulse_f0_glow.png", "homestead/crops/crop_potato_ready_pulse_f1_glow.png", "homestead/crops/crop_potato_ready_pulse_f2_glow.png", "homestead/crops/crop_potato_ready_pulse_f3_glow.png"],
+        ),
+        (
+            set_id: "crop_potato_ready_pulse_frost",
+            sampler: LinearMipmap,
+            source_scale: 0.311,
+            frame_seconds: 0.15,
+            cell: (128, 128),
+            frames: ["homestead/crops/crop_potato_ready_pulse_frost_f0.png", "homestead/crops/crop_potato_ready_pulse_frost_f1.png", "homestead/crops/crop_potato_ready_pulse_frost_f2.png", "homestead/crops/crop_potato_ready_pulse_frost_f3.png"],
+            glow_frames: ["homestead/crops/crop_potato_ready_pulse_frost_f0_glow.png", "homestead/crops/crop_potato_ready_pulse_frost_f1_glow.png", "homestead/crops/crop_potato_ready_pulse_frost_f2_glow.png", "homestead/crops/crop_potato_ready_pulse_frost_f3_glow.png"],
         ),
     ],
 )
