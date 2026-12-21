@@ -53,6 +53,7 @@ pub(crate) fn show_crop_sprites(
             if let Ok((mut sprite, mut transform, mut visibility)) = plants.get_mut(child) {
                 sprite.image = painted.image.clone();
                 sprite.color = Color::WHITE;
+                sprite.anchor = bevy::sprite::Anchor::BottomCenter;
                 transform.scale = painted.scale;
                 *visibility = Visibility::Visible;
             }
@@ -215,6 +216,7 @@ mod tests {
         let scale = app.world().entity(plant).get::<Transform>().unwrap().scale;
         assert_ne!(sprite.image, Handle::<Image>::default());
         assert_eq!(sprite.color, Color::WHITE);
+        assert_eq!(sprite.anchor, bevy::sprite::Anchor::BottomCenter);
         assert!((scale.x - 0.286).abs() < 0.001);
         assert_eq!(
             app.world().entity(plant).get::<Visibility>().copied(),
