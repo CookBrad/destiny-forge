@@ -3,6 +3,7 @@ mod action_bar_art;
 mod action_bar_drag;
 mod action_bar_position;
 mod actions;
+mod crop_sprites;
 mod crops;
 mod persist;
 mod plots;

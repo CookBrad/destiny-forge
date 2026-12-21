@@ -38,7 +38,7 @@ impl Plugin for OverworldPlugin {
                 tick_map_transition_cooldown,
                 animate_overworld_player,
                 move_farm_animals,
-                follow_exploration_camera,
+                follow_exploration_camera.in_set(super::camera::FollowExplorationCamera),
                 overworld_interaction,
             )
                 .chain()

@@ -30,7 +30,8 @@ impl Plugin for MiningPlugin {
                     exploration_movement,
                     tick_map_transition_cooldown,
                     animate_overworld_player,
-                    follow_exploration_camera,
+                    follow_exploration_camera
+                        .in_set(crate::overworld::camera::FollowExplorationCamera),
                     start_pickaxe_swing_at_nearest_ore,
                     animate_pickaxe_swing,
                     land_pickaxe_swing_on_ore_node,
