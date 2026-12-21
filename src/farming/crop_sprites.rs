@@ -95,7 +95,7 @@ fn crop_pose(stage: PlotStage) -> Option<(CropKind, &'static str)> {
     }
 }
 
-fn growth_stage_name(days: u8, days_to_mature: u8) -> &'static str {
+pub(crate) fn growth_stage_name(days: u8, days_to_mature: u8) -> &'static str {
     ["seed", "sprout", "growing", "mature"][growth_frame_index(days, days_to_mature)]
 }
 

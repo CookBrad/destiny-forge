@@ -25,6 +25,14 @@ pub struct CropPlantSprite;
 #[derive(Component)]
 pub struct CropWaterSprite;
 
+#[derive(Component, Default)]
+pub(crate) struct CropPulse {
+    pub(crate) elapsed_seconds: f32,
+}
+
+#[derive(Component)]
+pub(crate) struct CropGlow;
+
 #[derive(Component, Clone, Copy, Debug)]
 pub struct PlayerFacing {
     pub dir: Vec2,
@@ -93,6 +101,14 @@ fn spawn_one_plot(
                 Transform::from_translation(Vec3::new(0.0, 0.0, 0.2)),
                 Visibility::Hidden,
                 CropPlantSprite,
+                CropPulse::default(),
+                OverworldEntity,
+            ));
+            parent.spawn((
+                Sprite::default(),
+                Transform::from_translation(Vec3::new(0.0, 0.0, 0.35)),
+                Visibility::Hidden,
+                CropGlow,
                 OverworldEntity,
             ));
             parent.spawn((
