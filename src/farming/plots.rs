@@ -174,10 +174,7 @@ fn soil_visual(stage: PlotStage) -> LayerVisual {
     match stage {
         PlotStage::Soil => soil_layer(Color::srgb(0.42, 0.32, 0.2)),
         PlotStage::Tilled => soil_layer(Color::srgb(0.22, 0.14, 0.08)),
-        PlotStage::Growing { watered: true, .. } => soil_layer(Color::srgb(0.16, 0.14, 0.18)),
-        PlotStage::Growing { watered: false, .. } | PlotStage::Ready { .. } => {
-            soil_layer(Color::srgb(0.24, 0.15, 0.09))
-        }
+        PlotStage::Growing { .. } | PlotStage::Ready { .. } => soil_layer(Color::WHITE),
     }
 }
 
@@ -380,7 +377,7 @@ mod tests {
     }
 
     #[test]
-    fn watered_growing_turnip_shows_dark_soil_a_seed_and_water() {
+    fn watered_growing_turnip_keeps_the_ground_under_the_painting() {
         let mut app = app_with_homestead_art();
         let (plot, plant, water) = spawn_watered_growing_turnip(&mut app);
         app.update();
@@ -395,7 +392,7 @@ mod tests {
         let water_visibility = *app.world().get::<Visibility>(water).unwrap();
         let grass = app.world().resource::<OverworldArt>().grass.clone();
 
-        assert_eq!(soil_color, Color::srgb(0.16, 0.14, 0.18));
+        assert_eq!(soil_color, Color::WHITE);
         assert_eq!(plant_image, grass);
         assert_eq!(plant_color, Color::srgb(0.85, 0.7, 0.95));
         assert_eq!(plant_offset_y, -TILE * 0.02);
