@@ -108,6 +108,8 @@ Code uses these exact words for domain concepts, spelled as shown, with no abbre
 | Crop plot | `CropPlot` | One tilled tile that can hold a crop. |
 | Crop | `Crop` | A planted crop growing in a plot. |
 | Crop kind | `CropKind` | The species of a crop. |
+| Glimmerbulb | `Turnip` | The display name for the crop whose file id is turnip. |
+| Lumen Tuber | `Potato` | The display name for the crop whose file id is potato. |
 | Crop quality | `CropQuality` | The quality tier of a harvested crop: Normal, Silver, Gold or Destiny. |
 | Normal | `Normal` | The base quality tier. |
 | Silver | `Silver` | The second quality tier. |
