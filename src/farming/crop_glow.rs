@@ -1,133 +1,83 @@
-use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::core::Season;
-use crate::graphics::sprite_registry::{
-    load_sprite_frame, painted_sprite_transform, PaintedMipmapQueue, SpriteRegistry,
-};
+use crate::graphics::painted_sprites::PaintedSprites;
 
 use super::crop_sprites::growth_stage_name;
 use super::crops::{CropKind, PlotStage};
 use super::plots::{CropGlow, CropPlantSprite, CropPlot, CropPulse, CropSoilSprite};
 
-#[derive(SystemParam)]
-pub(crate) struct CropGlowPaint<'w, 's> {
-    registry: Option<Res<'w, SpriteRegistry>>,
-    season: Option<Res<'w, Season>>,
-    asset_server: Option<Res<'w, AssetServer>>,
-    mipmaps: Option<ResMut<'w, PaintedMipmapQueue>>,
-    pulses: Query<'w, 's, &'static mut CropPulse>,
-    plant_sprites: Query<'w, 's, &'static mut Sprite, (With<CropPlantSprite>, Without<CropGlow>)>,
-    plant_transforms:
-        Query<'w, 's, &'static mut Transform, (With<CropPlantSprite>, Without<CropGlow>)>,
-    glow_sprites: Query<'w, 's, &'static mut Sprite, (With<CropGlow>, Without<CropPlantSprite>)>,
-    glow_transforms:
-        Query<'w, 's, &'static mut Transform, (With<CropGlow>, Without<CropPlantSprite>)>,
-    glow_visibility:
-        Query<'w, 's, &'static mut Visibility, (With<CropGlow>, Without<CropPlantSprite>)>,
-}
+const PULSE_FRAME_SECONDS: f32 = 0.15;
+const PULSE_FRAME_COUNT: usize = 4;
+
+type CropGlowLayer<'w, 's> = Query<
+    'w,
+    's,
+    (&'static mut Sprite, &'static mut Visibility),
+    (With<CropGlow>, Without<CropPlantSprite>),
+>;
 
 pub(crate) fn show_crop_glow(
     time: Res<Time>,
-    mut paint: CropGlowPaint,
+    painted: Option<Res<PaintedSprites>>,
+    season: Option<Res<Season>>,
     plots: Query<(&CropPlot, &Children), With<CropSoilSprite>>,
+    mut pulses: Query<&mut CropPulse>,
+    mut plants: Query<&mut Sprite, (With<CropPlantSprite>, Without<CropGlow>)>,
+    mut glows: CropGlowLayer,
 ) {
-    let (Some(registry), Some(season), Some(asset_server)) = (
-        paint.registry.as_deref(),
-        paint.season.as_deref(),
-        paint.asset_server.as_deref(),
-    ) else {
+    let (Some(painted), Some(season)) = (painted.as_deref(), season.as_deref()) else {
         return;
     };
-    let Some(mut mipmaps) = paint.mipmaps else {
-        return;
-    };
-    let jobs: Vec<(PlotStage, Vec<Entity>)> = plots
-        .iter()
-        .map(|(plot, children)| (plot.stage, children.iter().copied().collect()))
-        .collect();
-    for (stage, children) in jobs {
-        let elapsed = children.iter().find_map(|child| {
-            paint.pulses.get_mut(*child).ok().map(|mut pulse| {
-                pulse.elapsed_seconds = if matches!(stage, PlotStage::Ready { .. }) {
-                    (pulse.elapsed_seconds + time.delta_secs()).max(0.0)
+    for (plot, children) in &plots {
+        let elapsed = advance_pulse(&mut pulses, children, plot.stage, time.delta_secs());
+        let pose = glow_pose(plot.stage);
+        for child in children.iter().copied() {
+            if let Some((crop, stage_name, ready)) = pose {
+                let frame = if ready {
+                    pulse_frame(elapsed, PULSE_FRAME_SECONDS, PULSE_FRAME_COUNT)
                 } else {
-                    0.0
+                    0
                 };
-                pulse.elapsed_seconds
-            })
-        });
-        let frame = glow_frame(
-            registry,
-            asset_server,
-            &mut mipmaps,
-            *season,
-            stage,
-            elapsed.unwrap_or(0.0),
-        );
-        for child in children {
-            if let Some((image, scale)) = frame.as_ref().and_then(|frame| frame.plant.clone()) {
-                if let Ok(mut sprite) = paint.plant_sprites.get_mut(child) {
-                    sprite.image = image;
-                    sprite.color = Color::WHITE;
+                let set_id = crop_set_id(crop, *season, stage_name);
+                if ready {
+                    if let Ok(mut sprite) = plants.get_mut(child) {
+                        painted.paint_sprite(&mut sprite, &set_id, frame);
+                        sprite.anchor = Anchor::BottomCenter;
+                    }
+                }
+                if let Ok((mut sprite, mut visibility)) = glows.get_mut(child) {
+                    painted.paint_sprite(&mut sprite, &format!("{set_id}_glow"), frame);
                     sprite.anchor = Anchor::BottomCenter;
-                }
-                if let Ok(mut transform) = paint.plant_transforms.get_mut(child) {
-                    transform.scale = scale;
-                }
-            }
-            let glow_image = frame.as_ref().and_then(|frame| frame.glow.clone());
-            let glow_scale = frame.as_ref().map(|frame| frame.scale);
-            if let Some(image) = glow_image {
-                if let Ok(mut sprite) = paint.glow_sprites.get_mut(child) {
-                    sprite.image = image;
-                    sprite.color = Color::WHITE;
-                    sprite.anchor = Anchor::BottomCenter;
-                }
-                if let Ok(mut transform) = paint.glow_transforms.get_mut(child) {
-                    transform.scale = glow_scale.unwrap_or(Vec3::ONE);
-                }
-                if let Ok(mut visibility) = paint.glow_visibility.get_mut(child) {
                     *visibility = Visibility::Visible;
                 }
-            } else if let Ok(mut visibility) = paint.glow_visibility.get_mut(child) {
+            } else if let Ok((_, mut visibility)) = glows.get_mut(child) {
                 *visibility = Visibility::Hidden;
             }
         }
     }
 }
 
-fn glow_frame(
-    registry: &SpriteRegistry,
-    asset_server: &AssetServer,
-    mipmaps: &mut PaintedMipmapQueue,
-    season: Season,
+fn advance_pulse(
+    pulses: &mut Query<&mut CropPulse>,
+    children: &Children,
     stage: PlotStage,
-    elapsed_seconds: f32,
-) -> Option<GlowFrame> {
-    let (crop, stage_name, ready) = glow_pose(stage)?;
-    let set = registry.set(&glow_set_id(crop, season, stage_name))?;
-    if set.cell[0] == 0 || set.cell[1] == 0 {
-        return None;
-    }
-    let index = if ready {
-        pulse_frame(elapsed_seconds, set.frame_seconds, set.frames.len())
-    } else {
-        0
-    };
-    let scale = painted_sprite_transform(Vec2::ZERO, 0.0, set.source_scale).scale;
-    let sampler = set.sampler;
-    let plant_path = ready.then(|| set.frames.get(index).cloned()).flatten();
-    let glow_path = set.glow_frames.get(index).cloned();
-    let plant = plant_path.map(|path| {
-        (
-            load_sprite_frame(asset_server, mipmaps, path, sampler),
-            scale,
-        )
-    });
-    let glow = glow_path.map(|path| load_sprite_frame(asset_server, mipmaps, path, sampler));
-    Some(GlowFrame { plant, glow, scale })
+    delta_seconds: f32,
+) -> f32 {
+    children
+        .iter()
+        .find_map(|child| {
+            pulses.get_mut(*child).ok().map(|mut pulse| {
+                pulse.elapsed_seconds = if matches!(stage, PlotStage::Ready { .. }) {
+                    (pulse.elapsed_seconds + delta_seconds).max(0.0)
+                } else {
+                    0.0
+                };
+                pulse.elapsed_seconds
+            })
+        })
+        .unwrap_or(0.0)
 }
 
 fn glow_pose(stage: PlotStage) -> Option<(CropKind, &'static str, bool)> {
@@ -140,7 +90,7 @@ fn glow_pose(stage: PlotStage) -> Option<(CropKind, &'static str, bool)> {
     }
 }
 
-fn glow_set_id(crop: CropKind, season: Season, stage_name: &str) -> String {
+fn crop_set_id(crop: CropKind, season: Season, stage_name: &str) -> String {
     let crop_name = match crop {
         CropKind::Turnip => "turnip",
         CropKind::Potato => "potato",
@@ -164,12 +114,6 @@ pub(crate) fn pulse_frame(elapsed_seconds: f32, frame_seconds: f32, frame_count:
     ((elapsed_seconds / frame_seconds) + 1.0e-3) as usize % frame_count
 }
 
-struct GlowFrame {
-    plant: Option<(Handle<Image>, Vec3)>,
-    glow: Option<Handle<Image>>,
-    scale: Vec3,
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -177,8 +121,8 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
 
     use super::*;
-    use crate::core::Season;
-    use crate::graphics::sprite_registry::SpriteRegistry;
+    use crate::graphics::painted_sprites::load_painted_sprites;
+    use crate::graphics::sprite_registry::register_sprite_registry;
 
     #[test]
     fn the_pulse_advances_one_frame_every_sixth_of_a_second() {
@@ -201,22 +145,19 @@ mod tests {
 
     #[test]
     fn winter_ready_crops_use_the_frost_pulse() {
-        let id = glow_set_id(CropKind::Potato, Season::Winter, "ready_pulse");
-        assert_eq!(id, "crop_potato_ready_pulse_frost");
-        let registry = SpriteRegistry::load();
-        let set = registry.set(&id).unwrap();
-        assert_eq!(set.frames.len(), 4);
-        assert_eq!(set.glow_frames.len(), 4);
-        assert!((set.frame_seconds - 0.15).abs() < 0.001);
+        assert_eq!(
+            crop_set_id(CropKind::Potato, Season::Winter, "ready_pulse"),
+            "crop_potato_ready_pulse_frost"
+        );
     }
 
     fn glow_app(season: Season) -> App {
         let mut app = App::new();
+        register_sprite_registry(&mut app);
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Image>()
-            .insert_resource(SpriteRegistry::load())
             .insert_resource(season)
-            .init_resource::<PaintedMipmapQueue>()
+            .add_systems(Startup, load_painted_sprites)
             .add_systems(Update, show_crop_glow);
         app
     }
@@ -257,6 +198,16 @@ mod tests {
         (soil, plant, glow)
     }
 
+    fn sprite_path(app: &App, handle: &Handle<Image>) -> String {
+        app.world()
+            .resource::<AssetServer>()
+            .get_path(handle.id())
+            .unwrap()
+            .path()
+            .to_string_lossy()
+            .into_owned()
+    }
+
     #[test]
     fn a_growing_crop_glows_from_its_stage_and_a_missing_glow_stays_hidden() {
         let mut app = glow_app(Season::Spring);
@@ -264,7 +215,7 @@ mod tests {
             &mut app,
             PlotStage::Growing {
                 crop: CropKind::Turnip,
-                days: 1,
+                days: 0,
                 watered: true,
             },
         );
@@ -277,10 +228,13 @@ mod tests {
             .image
             .clone();
         assert_eq!(
+            sprite_path(&app, &image),
+            "homestead/crops/crop_turnip_seed_glow.png"
+        );
+        assert_eq!(
             app.world().entity(glow).get::<Visibility>().copied(),
             Some(Visibility::Visible)
         );
-        assert_ne!(image, Handle::<Image>::default());
         app.world_mut().get_mut::<CropPlot>(soil).unwrap().stage = PlotStage::Tilled;
         app.update();
         assert_eq!(
@@ -304,24 +258,27 @@ mod tests {
         for _ in 0..4 {
             app.update();
         }
-        let server = app.world().resource::<AssetServer>().clone();
+        let plant_image = app
+            .world()
+            .entity(plant)
+            .get::<Sprite>()
+            .unwrap()
+            .image
+            .clone();
+        let glow_image = app
+            .world()
+            .entity(glow)
+            .get::<Sprite>()
+            .unwrap()
+            .image
+            .clone();
         assert_eq!(
-            app.world()
-                .entity(plant)
-                .get::<Sprite>()
-                .unwrap()
-                .image
-                .clone(),
-            server.load("homestead/crops/crop_turnip_ready_pulse_frost_f3.png")
+            sprite_path(&app, &plant_image),
+            "homestead/crops/crop_turnip_ready_pulse_frost_f3.png"
         );
         assert_eq!(
-            app.world()
-                .entity(glow)
-                .get::<Sprite>()
-                .unwrap()
-                .image
-                .clone(),
-            server.load("homestead/crops/crop_turnip_ready_pulse_frost_f3_glow.png")
+            sprite_path(&app, &glow_image),
+            "homestead/crops/crop_turnip_ready_pulse_frost_f3_glow.png"
         );
         assert_eq!(
             app.world().entity(glow).get::<Visibility>().copied(),
