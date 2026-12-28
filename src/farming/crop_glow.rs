@@ -4,7 +4,7 @@ use bevy::sprite::Anchor;
 use crate::core::Season;
 use crate::graphics::painted_sprites::PaintedSprites;
 
-use super::crop_sprites::growth_stage_name;
+use super::crop_sprites::{crop_set_id, growth_stage_name};
 use super::crops::{CropKind, PlotStage};
 use super::plots::{CropGlow, CropPlantSprite, CropPlot, CropPulse, CropSoilSprite};
 
@@ -90,20 +90,7 @@ fn glow_pose(stage: PlotStage) -> Option<(CropKind, &'static str, bool)> {
     }
 }
 
-fn crop_set_id(crop: CropKind, season: Season, stage_name: &str) -> String {
-    let crop_name = match crop {
-        CropKind::Turnip => "turnip",
-        CropKind::Potato => "potato",
-    };
-    let frost = if season == Season::Winter {
-        "_frost"
-    } else {
-        ""
-    };
-    format!("crop_{crop_name}_{stage_name}{frost}")
-}
-
-pub(crate) fn pulse_frame(elapsed_seconds: f32, frame_seconds: f32, frame_count: usize) -> usize {
+fn pulse_frame(elapsed_seconds: f32, frame_seconds: f32, frame_count: usize) -> usize {
     if frame_count == 0
         || frame_seconds <= 0.0
         || !elapsed_seconds.is_finite()
@@ -148,6 +135,41 @@ mod tests {
         assert_eq!(
             crop_set_id(CropKind::Potato, Season::Winter, "ready_pulse"),
             "crop_potato_ready_pulse_frost"
+        );
+    }
+
+    #[test]
+    fn a_growing_crop_glows_from_its_stage_and_a_missing_glow_stays_hidden() {
+        let mut app = glow_app(Season::Spring);
+        let (soil, _, glow) = spawn_plot(
+            &mut app,
+            PlotStage::Growing {
+                crop: CropKind::Turnip,
+                days: 0,
+                watered: true,
+            },
+        );
+        app.update();
+        let image = app
+            .world()
+            .entity(glow)
+            .get::<Sprite>()
+            .unwrap()
+            .image
+            .clone();
+        assert_eq!(
+            sprite_path(&app, &image),
+            "homestead/crops/crop_turnip_seed_glow.png"
+        );
+        assert_eq!(
+            app.world().entity(glow).get::<Visibility>().copied(),
+            Some(Visibility::Visible)
+        );
+        app.world_mut().get_mut::<CropPlot>(soil).unwrap().stage = PlotStage::Tilled;
+        app.update();
+        assert_eq!(
+            app.world().entity(glow).get::<Visibility>().copied(),
+            Some(Visibility::Hidden)
         );
     }
 
@@ -206,41 +228,6 @@ mod tests {
             .path()
             .to_string_lossy()
             .into_owned()
-    }
-
-    #[test]
-    fn a_growing_crop_glows_from_its_stage_and_a_missing_glow_stays_hidden() {
-        let mut app = glow_app(Season::Spring);
-        let (soil, _, glow) = spawn_plot(
-            &mut app,
-            PlotStage::Growing {
-                crop: CropKind::Turnip,
-                days: 0,
-                watered: true,
-            },
-        );
-        app.update();
-        let image = app
-            .world()
-            .entity(glow)
-            .get::<Sprite>()
-            .unwrap()
-            .image
-            .clone();
-        assert_eq!(
-            sprite_path(&app, &image),
-            "homestead/crops/crop_turnip_seed_glow.png"
-        );
-        assert_eq!(
-            app.world().entity(glow).get::<Visibility>().copied(),
-            Some(Visibility::Visible)
-        );
-        app.world_mut().get_mut::<CropPlot>(soil).unwrap().stage = PlotStage::Tilled;
-        app.update();
-        assert_eq!(
-            app.world().entity(glow).get::<Visibility>().copied(),
-            Some(Visibility::Hidden)
-        );
     }
 
     #[test]

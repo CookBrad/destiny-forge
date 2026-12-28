@@ -71,7 +71,7 @@ fn growth_frame_index(days: u8, days_to_mature: u8) -> usize {
     slot.min(2)
 }
 
-fn crop_set_id(crop: CropKind, season: Season, stage_name: &str) -> String {
+pub(crate) fn crop_set_id(crop: CropKind, season: Season, stage_name: &str) -> String {
     let crop_name = match crop {
         CropKind::Turnip => "turnip",
         CropKind::Potato => "potato",
