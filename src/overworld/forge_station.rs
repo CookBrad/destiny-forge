@@ -348,12 +348,39 @@ mod tests {
                 .get::<Sprite>()
                 .unwrap()
                 .custom_size,
-            Some(Vec2::new(24.0, 16.0))
+            Some(Vec2::new(48.0, 32.0))
         );
-        assert_eq!(
-            app.world().entity(anvil).get::<Sprite>().unwrap().custom_size,
-            Some(Vec2::splat(16.0))
-        );
+        for entity in [anvil, glow] {
+            assert_eq!(
+                app.world().entity(entity).get::<Sprite>().unwrap().custom_size,
+                Some(Vec2::splat(32.0))
+            );
+        }
+    }
+
+    #[test]
+    fn the_furnace_and_its_glow_tower_over_the_hero_inside_the_forge() {
+        let mut app = furnace_app(0.3);
+        let (furnace, glow) = homestead_furnace(&mut app);
+        app.update();
+        let bottom = app.world().entity(furnace).get::<Transform>().unwrap().translation;
+        assert_eq!(bottom.x, 41.5 * 32.0);
+        assert_eq!(bottom.y, 37.0 * 32.0 - 80.0);
+        for entity in [furnace, glow] {
+            let sprite = app.world().entity(entity).get::<Sprite>().unwrap();
+            assert_eq!(sprite.custom_size, Some(Vec2::splat(80.0)));
+            assert_eq!(sprite.anchor, Anchor::BottomCenter);
+        }
+        let furnace_height = app
+            .world()
+            .entity(furnace)
+            .get::<Sprite>()
+            .unwrap()
+            .custom_size
+            .unwrap()
+            .y;
+        assert!(furnace_height > 2.0 * crate::overworld::sprites::PLAYER_SPRITE_HEIGHT);
+        assert_eq!(bottom.y + furnace_height, 37.0 * 32.0);
     }
 
     #[test]
