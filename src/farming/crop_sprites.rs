@@ -48,29 +48,30 @@ fn crop_set_for_stage(season: Season, stage: PlotStage) -> Option<String> {
 fn crop_pose(stage: PlotStage) -> Option<(CropKind, &'static str)> {
     match stage {
         PlotStage::Soil | PlotStage::Tilled => None,
-        PlotStage::Growing {
-            crop,
-            days,
-            watered,
-        } => Some((
-            crop,
-            growth_stage_name(days, watered, crop.days_to_mature()),
-        )),
+        PlotStage::Growing { crop, days, .. } => {
+            Some((crop, growth_stage_name(days, crop.days_to_mature())))
+        }
         PlotStage::Ready { crop } => Some((crop, "ready")),
     }
 }
 
-pub(crate) fn growth_stage_name(days: u8, watered: bool, days_to_mature: u8) -> &'static str {
-    ["seed", "sprout", "growing", "mature"][growth_frame_index(days, watered, days_to_mature)]
+pub(crate) fn growth_stage_name(days: u8, days_to_mature: u8) -> &'static str {
+    ["seed", "sprout", "growing", "mature"][growth_frame_index(days, days_to_mature)]
 }
 
-fn growth_frame_index(days: u8, watered: bool, days_to_mature: u8) -> usize {
-    let last_step = (days_to_mature as usize * 2).saturating_sub(1);
-    if last_step == 0 {
+fn growth_frame_index(days: u8, days_to_mature: u8) -> usize {
+    if days == 0 || days_to_mature <= 1 {
         return 0;
     }
-    let step = days as usize * 2 + usize::from(watered);
-    (step * 3 / last_step).min(3)
+    if days >= days_to_mature {
+        return 3;
+    }
+    let intermediate_days = (days_to_mature - 1) as usize;
+    if intermediate_days == 1 {
+        return 1;
+    }
+    let step = (days - 1) as usize;
+    1 + (step * 2 / intermediate_days).min(1)
 }
 
 pub(crate) fn crop_set_id(crop: CropKind, season: Season, stage_name: &str) -> String {
@@ -236,40 +237,43 @@ mod tests {
     }
 
     #[test]
-    fn glimmerbulb_shows_seed_sprout_growing_and_mature_during_normal_growth() {
+    fn glimmerbulb_advances_only_after_sleeping_and_drops_growing() {
         assert_eq!(
-            growth_stages_during_normal_growth(CropKind::Turnip),
-            ["seed", "sprout", "growing", "mature"]
+            growth_stages_by_day(CropKind::Turnip),
+            ["seed", "sprout"]
         );
     }
 
-    fn growth_stages_during_normal_growth(crop: CropKind) -> Vec<&'static str> {
+    fn growth_stages_by_day(crop: CropKind) -> Vec<&'static str> {
         let mut stage = plant_plot(PlotStage::Tilled, crop).0;
         let mut names = Vec::new();
-        while let PlotStage::Growing { days, watered, .. } = stage {
-            names.push(growth_stage_name(days, watered, crop.days_to_mature()));
-            stage = if watered {
-                advance_plot_day(stage)
-            } else {
-                water_plot(stage).0
+        while let PlotStage::Growing { days, .. } = stage {
+            let before_water = growth_stage_name(days, crop.days_to_mature());
+            stage = water_plot(stage).0;
+            let PlotStage::Growing { days: after_days, .. } = stage else {
+                panic!("watered plot must still be growing");
             };
+            assert_eq!(
+                growth_stage_name(after_days, crop.days_to_mature()),
+                before_water
+            );
+            names.push(before_water);
+            stage = advance_plot_day(stage);
         }
         assert!(matches!(stage, PlotStage::Ready { .. }));
         names
     }
 
     #[test]
-    fn lumen_tuber_shows_seed_sprout_growing_and_mature_during_normal_growth() {
-        let names = growth_stages_during_normal_growth(CropKind::Potato);
-        assert_eq!(names.first(), Some(&"seed"));
-        assert_eq!(names.last(), Some(&"mature"));
-        for stage_name in ["seed", "sprout", "growing", "mature"] {
-            assert!(names.contains(&stage_name), "{stage_name} never shows");
-        }
+    fn lumen_tuber_advances_through_seed_sprout_and_growing_overnight() {
+        assert_eq!(
+            growth_stages_by_day(CropKind::Potato),
+            ["seed", "sprout", "growing"]
+        );
     }
 
     #[test]
-    fn every_growth_stage_is_painted_for_both_crops_in_summer_and_winter() {
+    fn watering_never_changes_the_crop_sprite_on_the_same_day() {
         for crop in [CropKind::Turnip, CropKind::Potato] {
             for season in [Season::Spring, Season::Winter] {
                 let painted = painted_stages_during_normal_growth(crop, season);
@@ -283,10 +287,18 @@ mod tests {
                 } else {
                     "potato"
                 };
-                for stage_name in ["seed", "sprout", "growing", "mature"] {
-                    let path = format!("homestead/crops/crop_{crop_name}_{stage_name}{frost}.png");
-                    assert!(painted.contains(&path), "{path} is never painted");
-                }
+                let expected: &[&str] = if crop == CropKind::Turnip {
+                    &["seed", "sprout", "ready"]
+                } else {
+                    &["seed", "sprout", "growing", "ready"]
+                };
+                let expected_paths: Vec<String> = expected
+                    .iter()
+                    .map(|stage_name| {
+                        format!("homestead/crops/crop_{crop_name}_{stage_name}{frost}.png")
+                    })
+                    .collect();
+                assert_eq!(painted, expected_paths);
             }
         }
     }
@@ -301,22 +313,32 @@ mod tests {
             .single(app.world());
         let mut stage = plant_plot(PlotStage::Tilled, crop).0;
         let mut painted = Vec::new();
-        while let PlotStage::Growing { watered, .. } = stage {
-            app.world_mut()
-                .entity_mut(soil)
-                .get_mut::<CropPlot>()
-                .unwrap()
-                .stage = stage;
-            app.update();
-            let sprite = app.world().entity(plant).get::<Sprite>().unwrap().clone();
-            painted.push(sprite_path(&app, &sprite.image));
-            stage = if watered {
-                advance_plot_day(stage)
-            } else {
-                water_plot(stage).0
-            };
+        while matches!(stage, PlotStage::Growing { .. }) {
+            let dry_path = paint_stage_and_read_path(&mut app, soil, plant, stage);
+            stage = water_plot(stage).0;
+            let watered_path = paint_stage_and_read_path(&mut app, soil, plant, stage);
+            assert_eq!(watered_path, dry_path);
+            painted.push(dry_path);
+            stage = advance_plot_day(stage);
         }
+        painted.push(paint_stage_and_read_path(&mut app, soil, plant, stage));
         painted
+    }
+
+    fn paint_stage_and_read_path(
+        app: &mut App,
+        soil: Entity,
+        plant: Entity,
+        stage: PlotStage,
+    ) -> String {
+        app.world_mut()
+            .entity_mut(soil)
+            .get_mut::<CropPlot>()
+            .unwrap()
+            .stage = stage;
+        app.update();
+        let sprite = app.world().entity(plant).get::<Sprite>().unwrap().clone();
+        sprite_path(app, &sprite.image)
     }
 
     #[test]

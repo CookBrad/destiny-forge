@@ -296,6 +296,8 @@ pub fn sync_plot_visuals(
     }
 }
 
+const WATERED_SOIL_TINT: Color = Color::srgb(0.68, 0.70, 0.75);
+
 pub(crate) fn paint_plot_soil(
     painted: Option<Res<PaintedSprites>>,
     season: Option<Res<Season>>,
@@ -311,6 +313,7 @@ pub(crate) fn paint_plot_soil(
     for (plot, mut sprite) in &mut plots {
         let painting = plot_soil_painting(&plot, *season, &worked_plots);
         painted.paint_sprite(&mut sprite, &painting.set_id, painting.variant);
+        sprite.color = painting.color;
         sprite.flip_x = painting.flip_x;
         sprite.flip_y = painting.flip_y;
     }
@@ -330,15 +333,17 @@ fn worked_plot_tiles(plots: &PlotSoilSprites) -> HashSet<(u32, u32)> {
 struct PlotSoilPainting {
     set_id: String,
     variant: usize,
+    color: Color,
     flip_x: bool,
     flip_y: bool,
 }
 
 impl PlotSoilPainting {
-    fn unflipped(set_id: String, variant: usize) -> Self {
+    fn unflipped(set_id: String, variant: usize, color: Color) -> Self {
         Self {
             set_id,
             variant,
+            color,
             flip_x: false,
             flip_y: false,
         }
@@ -355,10 +360,12 @@ fn plot_soil_painting(
         PlotStage::Soil => PlotSoilPainting::unflipped(
             format!("tile_grass_{season_name}"),
             plot_grass_variant(plot.tile_x, plot.tile_y),
+            Color::WHITE,
         ),
         PlotStage::Growing { watered: true, .. } => tilled_plot_painting(
             plot,
             format!("tile_tilled_watered_{season_name}"),
+            WATERED_SOIL_TINT,
             season,
             worked_plots,
         ),
@@ -366,6 +373,7 @@ fn plot_soil_painting(
             tilled_plot_painting(
                 plot,
                 format!("tile_tilled_dry_{season_name}"),
+                Color::WHITE,
                 season,
                 worked_plots,
             )
@@ -376,12 +384,13 @@ fn plot_soil_painting(
 fn tilled_plot_painting(
     plot: &CropPlot,
     full_tilled_set_id: String,
+    color: Color,
     season: Season,
     worked_plots: &HashSet<(u32, u32)>,
 ) -> PlotSoilPainting {
     let surrounding = SurroundingPlots::around(plot, worked_plots);
     let Some(transition) = tilled_transition(&surrounding) else {
-        return PlotSoilPainting::unflipped(full_tilled_set_id, 0);
+        return PlotSoilPainting::unflipped(full_tilled_set_id, 0, color);
     };
     PlotSoilPainting {
         set_id: format!(
@@ -391,6 +400,7 @@ fn tilled_plot_painting(
             season_tile_name(season)
         ),
         variant: plot_transition_variant(plot.tile_x, plot.tile_y),
+        color,
         flip_x: transition.1,
         flip_y: transition.2,
     }
@@ -700,33 +710,64 @@ mod tests {
     }
 
     #[test]
-    fn watering_a_growing_plot_swaps_it_to_the_watered_painting() {
+    fn watering_an_edge_or_interior_plot_darkens_its_soil_and_dries_overnight() {
         let mut app = painted_plot_app(Season::Summer);
-        let plot = spawn_plot_soil(
-            &mut app,
-            4,
-            2,
-            PlotStage::Growing {
+        let patch = spawn_worked_patch(&mut app, &three_by_three_patch());
+        let edge = patch[0];
+        let interior = patch[4];
+        for plot in [edge, interior] {
+            app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage = PlotStage::Growing {
                 crop: CropKind::Turnip,
                 days: 0,
                 watered: false,
-            },
-        );
+            };
+        }
         app.update();
         assert_eq!(
-            plot_image_path(&app, plot),
+            plot_image_path(&app, edge),
             "homestead/tiles/tile_corner_outer_grass_tilled_summer_a.png"
         );
-        app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage = PlotStage::Growing {
-            crop: CropKind::Turnip,
-            days: 0,
-            watered: true,
-        };
+        assert_eq!(plot_color(&app, edge), Color::WHITE);
+        assert_eq!(
+            plot_image_path(&app, interior),
+            "homestead/tiles/tile_tilled_dry_summer.png"
+        );
+        assert_eq!(plot_color(&app, interior), Color::WHITE);
+
+        for plot in [edge, interior] {
+            app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage = PlotStage::Growing {
+                crop: CropKind::Turnip,
+                days: 0,
+                watered: true,
+            };
+        }
         app.update();
         assert_eq!(
-            plot_image_path(&app, plot),
+            plot_image_path(&app, edge),
             "homestead/tiles/tile_corner_outer_grass_tilled_summer_a.png"
         );
+        assert_eq!(plot_color(&app, edge), WATERED_SOIL_TINT);
+        assert_eq!(
+            plot_image_path(&app, interior),
+            "homestead/tiles/tile_tilled_watered_summer.png"
+        );
+        assert_eq!(plot_color(&app, interior), WATERED_SOIL_TINT);
+
+        for plot in [edge, interior] {
+            let stage = app.world().get::<CropPlot>(plot).unwrap().stage;
+            app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage = advance_plot_day(stage);
+        }
+        app.update();
+        assert_eq!(plot_color(&app, edge), Color::WHITE);
+        assert_eq!(
+            plot_image_path(&app, interior),
+            "homestead/tiles/tile_tilled_dry_summer.png"
+        );
+        assert_eq!(plot_color(&app, interior), Color::WHITE);
+    }
+
+    fn plot_color(app: &App, plot: Entity) -> Color {
+        app.world().get::<Sprite>(plot).unwrap().color
     }
 
     #[test]
