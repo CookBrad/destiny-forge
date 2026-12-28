@@ -1,9 +1,13 @@
 use bevy::prelude::*;
 
+use crate::graphics::painted_sprites::PaintedSprites;
 use crate::graphics::{PLAYER_WALK_SPEED, TILE};
 use crate::input::{Action, ActionState};
 
 use super::eating::HomesteadEatCycle;
+use super::hero_run::{
+    paint_hero_run, paint_hero_run_glow, restore_existing_hero, HeroRunAnimation, HeroRunGlow,
+};
 use super::sprites::{OverworldArt, PLAYER_ANIM_FRAMES};
 
 #[derive(Resource, Clone)]
@@ -52,8 +56,16 @@ pub(crate) type ExplorationMovementPlayer<'w, 's> = Query<
 pub(crate) type ExplorationAnimationPlayer<'w, 's> = Query<
     'w,
     's,
-    (&'static OverworldVelocity, &'static mut Sprite),
-    (With<OverworldPlayer>, Without<HomesteadEatCycle>),
+    (
+        &'static OverworldVelocity,
+        &'static mut Sprite,
+        Option<&'static mut HeroRunAnimation>,
+    ),
+    (
+        With<OverworldPlayer>,
+        Without<HomesteadEatCycle>,
+        Without<HeroRunGlow>,
+    ),
 >;
 
 pub fn exploration_movement(
@@ -103,16 +115,42 @@ pub fn exploration_movement(
     }
 }
 
+pub(crate) type HeroRunGlowLayer<'w, 's> = Query<
+    'w,
+    's,
+    (&'static mut Sprite, &'static mut Visibility),
+    (With<HeroRunGlow>, Without<OverworldPlayer>),
+>;
+
 pub fn animate_overworld_player(
     time: Res<Time>,
     art: Res<OverworldArt>,
+    painted: Option<Res<PaintedSprites>>,
     mut player: ExplorationAnimationPlayer,
+    mut glows: HeroRunGlowLayer,
 ) {
-    let Ok((velocity, mut sprite)) = player.get_single_mut() else {
+    let Ok((velocity, mut sprite, run)) = player.get_single_mut() else {
         return;
     };
 
     let moving = velocity.x.abs() + velocity.y.abs() >= 1.0;
+    if let (Some(mut animation), Some(painted)) = (run, painted) {
+        if moving {
+            paint_hero_run(&painted, &mut animation, &mut sprite, time.delta_secs());
+        } else {
+            restore_existing_hero(&mut sprite, &mut animation);
+            sprite.image = art.player.frame_handle(false, 0);
+        }
+        for (mut glow_sprite, mut visibility) in &mut glows {
+            if moving {
+                paint_hero_run_glow(&painted, &sprite, &mut glow_sprite, &mut visibility);
+            } else {
+                *visibility = Visibility::Hidden;
+            }
+        }
+        return;
+    }
+
     let frame = if moving {
         ((time.elapsed_secs() * 8.0) as usize) % PLAYER_ANIM_FRAMES
     } else {
