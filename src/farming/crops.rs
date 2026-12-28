@@ -34,8 +34,8 @@ impl CropKind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Turnip => "Turnip",
-            Self::Potato => "Potato",
+            Self::Turnip => "Glimmerbulb",
+            Self::Potato => "Lumen Tuber",
         }
     }
 }
@@ -151,6 +151,16 @@ pub fn advance_plot_day(stage: PlotStage) -> PlotStage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn painted_crop_names_replace_the_file_ids() {
+        assert_eq!(CropKind::Turnip.label(), "Glimmerbulb");
+        assert_eq!(CropKind::Potato.label(), "Lumen Tuber");
+        assert_eq!(MaterialId::Turnip.display_name(), "Glimmerbulb");
+        assert_eq!(MaterialId::Potato.display_name(), "Lumen Tuber");
+        assert_eq!(MaterialId::TurnipSeed.display_name(), "Glimmerbulb Seed");
+        assert_eq!(MaterialId::PotatoSeed.display_name(), "Lumen Tuber Seed");
+    }
 
     #[test]
     fn full_grow_cycle_turnip() {
