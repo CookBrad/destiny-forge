@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::core::GameState;
+use crate::overworld::camera::FollowExplorationCamera;
 use crate::overworld::setup::{cleanup_overworld, setup_overworld};
 use crate::ui::forge_window::forge_closed;
 use crate::ui::inventory_window::{inventory_closed, inventory_window_open};
@@ -21,7 +22,8 @@ use super::action_bar_position::{
 };
 use super::plots::sync_plot_visuals;
 use super::select_action_bar_slot::{
-    cycle_action_bar_slot_from_mouse_wheel, select_action_bar_slot_from_number_keys,
+    cycle_action_bar_slot_from_mouse_wheel, select_action_bar_slot_from_click,
+    select_action_bar_slot_from_number_keys,
 };
 use super::tools::EquippedTool;
 use super::use_tool::{
@@ -57,6 +59,13 @@ impl Plugin for FarmingPlugin {
                     capture_crop_plots_on_exit.before(cleanup_overworld),
                     cleanup_action_bar_hud,
                 ),
+            )
+            .add_systems(
+                Update,
+                select_action_bar_slot_from_click
+                    .before(ActionBarSlotContentsSync)
+                    .run_if(in_state(GameState::Overworld))
+                    .run_if(forge_closed),
             )
             .add_systems(
                 Update,
@@ -108,7 +117,7 @@ impl Plugin for FarmingPlugin {
             .add_systems(
                 Update,
                 move_action_bar_away_from_player_near_bottom
-                    .after(crate::overworld::camera::follow_exploration_camera)
+                    .after(FollowExplorationCamera)
                     .run_if(in_state(GameState::Overworld)),
             );
     }

@@ -1,5 +1,6 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
 
 use crate::core::{PlayerProfile, ProfileDirty, ToolEnergy};
 use crate::graphics::TILE;
@@ -72,6 +73,8 @@ pub fn use_homestead_tool(
     forge_open: Res<ForgeWindowOpen>,
     equipped: Res<EquippedTool>,
     player: Query<(&Transform, &PlayerFacing), With<OverworldPlayer>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    screen_edge: Res<crate::farming::action_bar_position::ActionBarScreenEdge>,
     tool_use: HomesteadToolUse,
 ) {
     let HomesteadToolUse {
@@ -85,6 +88,9 @@ pub fn use_homestead_tool(
         return;
     }
     if !actions.just_pressed(Action::UseTool) {
+        return;
+    }
+    if super::action_bar_drag::action_bar_slot_under_cursor(&windows, *screen_edge).is_some() {
         return;
     }
 
@@ -259,6 +265,58 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_cursor_over_an_action_bar_slot_stops_the_hoe_and_a_cursor_off_the_bar_tills() {
+        let (_save_root, mut app) =
+            homestead_tool_app(InventoryWindowOpen(false), ForgeWindowOpen(false));
+        let window = spawn_primary_window(&mut app, bottom_slot_center(0));
+        let energy_before = app.world().resource::<ToolEnergy>().current;
+
+        app.update();
+
+        assert_eq!(plot_stage(&mut app), PlotStage::Soil);
+        assert_eq!(app.world().resource::<ToolEnergy>().current, energy_before);
+
+        set_cursor(&mut app, window, Vec2::new(40.0, 40.0));
+        app.update();
+
+        assert_eq!(plot_stage(&mut app), PlotStage::Tilled);
+        assert_eq!(
+            app.world().resource::<ToolEnergy>().current,
+            energy_before - HomesteadTool::Hoe.energy_cost()
+        );
+    }
+
+    fn spawn_primary_window(app: &mut App, cursor: Vec2) -> Entity {
+        let mut window = Window {
+            resolution: bevy::window::WindowResolution::new(1280.0, 720.0),
+            ..default()
+        };
+        window.set_cursor_position(Some(cursor));
+        app.world_mut().spawn((window, PrimaryWindow)).id()
+    }
+
+    fn set_cursor(app: &mut App, window: Entity, cursor: Vec2) {
+        app.world_mut()
+            .get_mut::<Window>(window)
+            .expect("primary window")
+            .set_cursor_position(Some(cursor));
+    }
+
+    fn bottom_slot_center(slot_index: usize) -> Vec2 {
+        let frame_width = 498.0;
+        let frame_height = 78.0;
+        let slot_size = 54.0;
+        let slot_origin_left = 12.0;
+        let slot_origin_top = 12.0;
+        let slot_stride = 60.0;
+        let edge_margin = 14.0;
+        let frame_left = (1280.0 - frame_width) * 0.5;
+        let slot_top = 720.0 - edge_margin - frame_height + slot_origin_top;
+        let slot_left = frame_left + slot_origin_left + slot_index as f32 * slot_stride;
+        Vec2::new(slot_left + slot_size * 0.5, slot_top + slot_size * 0.5)
+    }
+
     fn homestead_tool_app(
         inventory_window: InventoryWindowOpen,
         forge_window: ForgeWindowOpen,
@@ -270,6 +328,7 @@ mod tests {
             .insert_resource(inventory_window)
             .insert_resource(forge_window)
             .insert_resource(EquippedTool(HomesteadTool::Hoe))
+            .init_resource::<crate::farming::action_bar_position::ActionBarScreenEdge>()
             .insert_resource(ToolEnergy::default())
             .insert_resource(Inventory::with_starter_kit())
             .insert_resource(ProfileDirty(false))

@@ -4,6 +4,9 @@ use crate::graphics::CAMERA_ORTHO_SCALE;
 
 use super::movement::{ExplorationMap, OverworldPlayer};
 
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FollowExplorationCamera;
+
 const OVERWORLD_CAMERA_Z: f32 = 100.0;
 
 pub(crate) type ExplorationCameraInit<'w, 's> = Query<
