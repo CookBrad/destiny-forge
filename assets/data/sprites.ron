@@ -1,6 +1,54 @@
 (
     sets: [
         (
+            set_id: "tile_grass_spring",
+            source_scale: 0.125,
+            cell: (256, 256),
+            frames: ["homestead/tiles/tile_grass_spring_a.png", "homestead/tiles/tile_grass_spring_b.png", "homestead/tiles/tile_grass_spring_c.png"],
+        ),
+        (
+            set_id: "tile_path_spring",
+            source_scale: 0.125,
+            cell: (256, 256),
+            frames: ["homestead/tiles/tile_path_spring.png"],
+        ),
+        (
+            set_id: "tile_grass_summer",
+            source_scale: 0.125,
+            cell: (256, 256),
+            frames: ["homestead/tiles/tile_grass_summer_a.png", "homestead/tiles/tile_grass_summer_b.png", "homestead/tiles/tile_grass_summer_c.png"],
+        ),
+        (
+            set_id: "tile_path_summer",
+            source_scale: 0.125,
+            cell: (256, 256),
+            frames: ["homestead/tiles/tile_path_summer.png"],
+        ),
+        (
+            set_id: "tile_grass_autumn",
+            source_scale: 0.125,
+            cell: (256, 256),
+            frames: ["homestead/tiles/tile_grass_autumn_a.png", "homestead/tiles/tile_grass_autumn_b.png", "homestead/tiles/tile_grass_autumn_c.png"],
+        ),
+        (
+            set_id: "tile_path_autumn",
+            source_scale: 0.125,
+            cell: (256, 256),
+            frames: ["homestead/tiles/tile_path_autumn.png"],
+        ),
+        (
+            set_id: "tile_grass_winter",
+            source_scale: 0.125,
+            cell: (256, 256),
+            frames: ["homestead/tiles/tile_grass_winter_a.png", "homestead/tiles/tile_grass_winter_b.png", "homestead/tiles/tile_grass_winter_c.png"],
+        ),
+        (
+            set_id: "tile_path_winter",
+            source_scale: 0.125,
+            cell: (256, 256),
+            frames: ["homestead/tiles/tile_path_winter.png"],
+        ),
+        (
             set_id: "crop_turnip_seed",
             source_scale: 0.286,
             cell: (128, 128),
@@ -143,54 +191,6 @@
             source_scale: 0.311,
             cell: (128, 128),
             frames: ["homestead/crops/crop_potato_ready_pulse_frost_f0.png", "homestead/crops/crop_potato_ready_pulse_frost_f1.png", "homestead/crops/crop_potato_ready_pulse_frost_f2.png", "homestead/crops/crop_potato_ready_pulse_frost_f3.png"],
-        ),
-        (
-            set_id: "tile_grass_spring",
-            source_scale: 0.125,
-            cell: (256, 256),
-            frames: ["homestead/tiles/tile_grass_spring_a.png", "homestead/tiles/tile_grass_spring_b.png", "homestead/tiles/tile_grass_spring_c.png"],
-        ),
-        (
-            set_id: "tile_path_spring",
-            source_scale: 0.125,
-            cell: (256, 256),
-            frames: ["homestead/tiles/tile_path_spring.png"],
-        ),
-        (
-            set_id: "tile_grass_summer",
-            source_scale: 0.125,
-            cell: (256, 256),
-            frames: ["homestead/tiles/tile_grass_summer_a.png", "homestead/tiles/tile_grass_summer_b.png", "homestead/tiles/tile_grass_summer_c.png"],
-        ),
-        (
-            set_id: "tile_path_summer",
-            source_scale: 0.125,
-            cell: (256, 256),
-            frames: ["homestead/tiles/tile_path_summer.png"],
-        ),
-        (
-            set_id: "tile_grass_autumn",
-            source_scale: 0.125,
-            cell: (256, 256),
-            frames: ["homestead/tiles/tile_grass_autumn_a.png", "homestead/tiles/tile_grass_autumn_b.png", "homestead/tiles/tile_grass_autumn_c.png"],
-        ),
-        (
-            set_id: "tile_path_autumn",
-            source_scale: 0.125,
-            cell: (256, 256),
-            frames: ["homestead/tiles/tile_path_autumn.png"],
-        ),
-        (
-            set_id: "tile_grass_winter",
-            source_scale: 0.125,
-            cell: (256, 256),
-            frames: ["homestead/tiles/tile_grass_winter_a.png", "homestead/tiles/tile_grass_winter_b.png", "homestead/tiles/tile_grass_winter_c.png"],
-        ),
-        (
-            set_id: "tile_path_winter",
-            source_scale: 0.125,
-            cell: (256, 256),
-            frames: ["homestead/tiles/tile_path_winter.png"],
         ),
         (
             set_id: "crop_turnip_seed_glow",
