@@ -137,38 +137,6 @@ mod tests {
     use crate::graphics::sprite_registry::SpriteRegistry;
 
     #[test]
-    fn growth_starts_as_a_seed_and_finishes_mature() {
-        assert_eq!(growth_frame_index(0, 3), 0);
-        assert_eq!(growth_frame_index(1, 3), 1);
-        assert_eq!(growth_frame_index(2, 3), 3);
-        assert_eq!(growth_stage_name(1, 2), "mature");
-    }
-
-    #[test]
-    fn bare_soil_has_no_painted_crop() {
-        assert!(crop_pose(PlotStage::Tilled).is_none());
-    }
-
-    #[test]
-    fn winter_crops_use_the_frost_set() {
-        let id = crop_set_id(CropKind::Potato, Season::Winter, "ready");
-        assert_eq!(id, "crop_potato_ready_frost");
-    }
-
-    #[test]
-    fn painted_crop_scales_fit_a_tile() {
-        let registry = SpriteRegistry::load();
-        let seed = registry.set("crop_turnip_seed").unwrap().source_scale;
-        let ready = registry.set("crop_turnip_ready").unwrap().source_scale;
-        let potato = registry.set("crop_potato_ready").unwrap().source_scale;
-        assert!((56.0 * seed - 16.0).abs() < 0.5);
-        assert!((87.0 * ready - 32.0).abs() < 0.5);
-        assert!(117.0 * ready <= 48.0);
-        assert!((103.0 * potato - 32.0).abs() < 0.5);
-        assert!(120.0 * potato <= 48.0);
-    }
-
-    #[test]
     fn show_crop_sprites_replaces_the_tint_and_hides_water() {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
@@ -226,5 +194,37 @@ mod tests {
             app.world().entity(water).get::<Visibility>().copied(),
             Some(Visibility::Hidden)
         );
+    }
+
+    #[test]
+    fn bare_soil_has_no_painted_crop() {
+        assert!(crop_pose(PlotStage::Tilled).is_none());
+    }
+
+    #[test]
+    fn growth_starts_as_a_seed_and_finishes_mature() {
+        assert_eq!(growth_frame_index(0, 3), 0);
+        assert_eq!(growth_frame_index(1, 3), 1);
+        assert_eq!(growth_frame_index(2, 3), 3);
+        assert_eq!(growth_stage_name(1, 2), "mature");
+    }
+
+    #[test]
+    fn winter_crops_use_the_frost_set() {
+        let id = crop_set_id(CropKind::Potato, Season::Winter, "ready");
+        assert_eq!(id, "crop_potato_ready_frost");
+    }
+
+    #[test]
+    fn painted_crop_scales_fit_a_tile() {
+        let registry = SpriteRegistry::load();
+        let seed = registry.set("crop_turnip_seed").unwrap().source_scale;
+        let ready = registry.set("crop_turnip_ready").unwrap().source_scale;
+        let potato = registry.set("crop_potato_ready").unwrap().source_scale;
+        assert!((56.0 * seed - 16.0).abs() < 0.5);
+        assert!((87.0 * ready - 32.0).abs() < 0.5);
+        assert!(117.0 * ready <= 48.0);
+        assert!((103.0 * potato - 32.0).abs() < 0.5);
+        assert!(120.0 * potato <= 48.0);
     }
 }

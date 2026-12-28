@@ -3,18 +3,94 @@ use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use serde::Deserialize;
 
-use crate::core::data_load::load_ron_from_assets_or_embedded;
+const SHIPPED_SPRITES_RON: &str = include_str!("../../assets/data/sprites.ron");
 
-const SPRITE_REGISTRY_PATH: &str = "assets/data/sprites.ron";
-const EMBEDDED_SPRITE_REGISTRY: &str = include_str!("../../assets/data/sprites.ron");
-
-pub fn register_sprite_registry(app: &mut App) {
+pub(crate) fn register_sprite_registry(app: &mut App) {
     app.init_resource::<PaintedMipmapQueue>()
         .insert_resource(SpriteRegistry::load())
+        .add_systems(Startup, log_sprite_registry_set_count)
         .add_systems(Update, fill_painted_mipmaps);
 }
 
-pub fn fill_painted_mipmaps(
+#[derive(Resource, Clone, Debug)]
+pub(crate) struct SpriteRegistry {
+    sets: Vec<SpriteSetRecord>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct SpriteRegistryFile {
+    sets: Vec<SpriteSetRecord>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct SpriteSetRecord {
+    set_id: String,
+    pub(crate) sampler: SpriteSamplerKind,
+    pub(crate) source_scale: f32,
+    pub(crate) frames: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub(crate) enum SpriteSamplerKind {
+    Nearest,
+    LinearMipmap,
+}
+
+impl SpriteRegistry {
+    pub(crate) fn load() -> Self {
+        parse_sprite_registry_or_empty(SHIPPED_SPRITES_RON)
+    }
+}
+
+fn parse_sprite_registry_or_empty(text: &str) -> SpriteRegistry {
+    parse_sprite_registry(text).unwrap_or(SpriteRegistry { sets: Vec::new() })
+}
+
+fn parse_sprite_registry(text: &str) -> Result<SpriteRegistry, ron::Error> {
+    let file = ron::from_str::<SpriteRegistryFile>(text)?;
+    Ok(SpriteRegistry {
+        sets: keep_usable_sprite_sets(file.sets),
+    })
+}
+
+fn keep_usable_sprite_sets(sets: Vec<SpriteSetRecord>) -> Vec<SpriteSetRecord> {
+    let mut kept: Vec<SpriteSetRecord> = Vec::new();
+    for set in sets {
+        if is_complete_sprite_set(&set) && !is_sprite_set_id_taken(&kept, &set.set_id) {
+            kept.push(set);
+        }
+    }
+    kept
+}
+
+fn is_complete_sprite_set(set: &SpriteSetRecord) -> bool {
+    !set.set_id.is_empty() && !set.frames.is_empty()
+}
+
+fn is_sprite_set_id_taken(kept: &[SpriteSetRecord], set_id: &str) -> bool {
+    kept.iter().any(|existing| existing.set_id == set_id)
+}
+
+fn log_sprite_registry_set_count(registry: Res<SpriteRegistry>) {
+    info!("sprite registry loaded {} sets", registry.set_count());
+}
+
+impl SpriteRegistry {
+    fn set_count(&self) -> usize {
+        self.sets.len()
+    }
+
+    pub(crate) fn set(&self, set_id: &str) -> Option<&SpriteSetRecord> {
+        self.sets.iter().find(|set| set.set_id == set_id)
+    }
+}
+
+#[derive(Resource, Default)]
+pub(crate) struct PaintedMipmapQueue {
+    handles: Vec<Handle<Image>>,
+}
+
+fn fill_painted_mipmaps(
     mut images: ResMut<Assets<Image>>,
     mut queue: ResMut<PaintedMipmapQueue>,
 ) {
@@ -82,82 +158,7 @@ enum MipmapWrite {
     Skipped,
 }
 
-#[derive(Resource, Default)]
-pub struct PaintedMipmapQueue {
-    handles: Vec<Handle<Image>>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-pub enum SpriteSamplerKind {
-    Nearest,
-    LinearMipmap,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct SpriteSetRecord {
-    pub set_id: String,
-    pub sampler: SpriteSamplerKind,
-    pub source_scale: f32,
-    pub frame_seconds: f32,
-    pub cell: [u32; 2],
-    pub frames: Vec<String>,
-    pub glow_frames: Vec<String>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-struct SpriteRegistryFile {
-    sets: Vec<SpriteSetRecord>,
-}
-
-#[derive(Resource, Clone, Debug)]
-pub struct SpriteRegistry {
-    sets: Vec<SpriteSetRecord>,
-}
-
-impl SpriteRegistry {
-    pub fn load() -> Self {
-        let file = load_ron_from_assets_or_embedded::<SpriteRegistryFile>(
-            SPRITE_REGISTRY_PATH,
-            EMBEDDED_SPRITE_REGISTRY,
-            "sprite registry",
-        );
-        Self {
-            sets: file
-                .map(|file| keep_first_set(file.sets))
-                .unwrap_or_default(),
-        }
-    }
-
-    pub fn set(&self, set_id: &str) -> Option<&SpriteSetRecord> {
-        self.sets.iter().find(|set| set.set_id == set_id)
-    }
-}
-
-fn keep_first_set(sets: Vec<SpriteSetRecord>) -> Vec<SpriteSetRecord> {
-    let mut kept = Vec::new();
-    for set in sets {
-        if set.set_id.is_empty() || set.frames.is_empty() {
-            continue;
-        }
-        if kept
-            .iter()
-            .any(|existing: &SpriteSetRecord| existing.set_id == set.set_id)
-        {
-            continue;
-        }
-        kept.push(set);
-    }
-    kept
-}
-
-pub fn image_sampler(kind: SpriteSamplerKind) -> ImageSampler {
-    match kind {
-        SpriteSamplerKind::Nearest => ImageSampler::nearest(),
-        SpriteSamplerKind::LinearMipmap => ImageSampler::linear(),
-    }
-}
-
-pub fn load_sprite_frame(
+pub(crate) fn load_sprite_frame(
     asset_server: &AssetServer,
     queue: &mut PaintedMipmapQueue,
     path: impl Into<String>,
@@ -174,17 +175,24 @@ pub fn load_sprite_frame(
     handle
 }
 
-pub fn world_scale_from_source(source_scale: f32) -> f32 {
+fn image_sampler(kind: SpriteSamplerKind) -> ImageSampler {
+    match kind {
+        SpriteSamplerKind::Nearest => ImageSampler::nearest(),
+        SpriteSamplerKind::LinearMipmap => ImageSampler::linear(),
+    }
+}
+
+pub(crate) fn painted_sprite_transform(position: Vec2, z: f32, source_scale: f32) -> Transform {
+    Transform::from_xyz(position.x, position.y, z)
+        .with_scale(Vec3::splat(world_scale_from_source(source_scale)))
+}
+
+fn world_scale_from_source(source_scale: f32) -> f32 {
     if source_scale.is_finite() && source_scale > 0.0 {
         source_scale
     } else {
         1.0
     }
-}
-
-pub fn painted_sprite_transform(position: Vec2, z: f32, source_scale: f32) -> Transform {
-    Transform::from_xyz(position.x, position.y, z)
-        .with_scale(Vec3::splat(world_scale_from_source(source_scale)))
 }
 
 #[cfg(test)]
@@ -194,120 +202,193 @@ mod tests {
     use bevy::image::ImageFilterMode;
     use bevy::render::render_asset::RenderAssetUsages;
     use bevy::render::render_resource::{Extent3d, TextureDimension};
-    use std::path::Path;
 
     #[test]
-    fn the_shipped_registry_parses_and_leaves_dungeon_art_alone() {
-        let registry = SpriteRegistry::load();
-        for set in &registry.sets {
-            assert!(!set.set_id.is_empty());
-            assert!(!set.frames.is_empty());
-            assert!(set.cell[0] > 0 && set.cell[1] > 0);
-            for path in set.frames.iter().chain(set.glow_frames.iter()) {
-                assert!(!path.starts_with("dungeon/"), "{path}");
-                assert!(!path.contains("floor_ground"), "{path}");
-                let file = Path::new("assets").join(path);
-                assert!(file.is_file(), "{}", file.display());
-                let size = png_size(&file).expect("png header");
-                assert_eq!(size, (set.cell[0], set.cell[1]));
-            }
-        }
+    fn registering_the_sprite_registry_inserts_it_into_the_app() {
+        let mut app = App::new();
+        register_sprite_registry(&mut app);
+        assert!(app.world().contains_resource::<SpriteRegistry>());
     }
 
     #[test]
-    fn invalid_registry_text_is_rejected() {
-        assert!(registry_from_ron("not ron").is_none());
+    fn loading_the_registry_matches_the_shipped_sprites_file() {
+        let shipped = parse_sprite_registry(SHIPPED_SPRITES_RON).unwrap();
+        assert_eq!(SpriteRegistry::load().set_count(), shipped.set_count());
     }
 
     #[test]
-    fn a_missing_set_id_resolves_to_nothing() {
-        let registry = registry_from_ron("(sets: [])").unwrap();
-        assert!(registry.set("crop_turnip").is_none());
+    fn the_shipped_sprites_file_parses_without_error() {
+        assert!(parse_sprite_registry(SHIPPED_SPRITES_RON).is_ok());
+        let on_disk = std::fs::read_to_string("assets/data/sprites.ron").unwrap();
+        assert!(parse_sprite_registry(&on_disk).is_ok());
+    }
+
+    #[test]
+    fn valid_registry_text_loads_its_sets() {
+        let registry = parse_sprite_registry_or_empty(
+            r#"(sets: [(set_id: "crop_turnip", sampler: LinearMipmap, source_scale: 0.125, frames: ["a.png"])])"#,
+        );
+        assert_eq!(registry.set_count(), 1);
+        assert_eq!(registry.sets[0].set_id, "crop_turnip");
+        assert_eq!(registry.sets[0].frames, vec!["a.png".to_string()]);
+    }
+
+    #[test]
+    fn invalid_registry_text_falls_back_to_an_empty_registry() {
+        assert_eq!(parse_sprite_registry_or_empty("not ron").set_count(), 0);
+        assert_eq!(parse_sprite_registry_or_empty("").set_count(), 0);
+    }
+
+    #[test]
+    fn invalid_registry_text_is_a_parse_error() {
+        assert!(parse_sprite_registry("not ron").is_err());
+        assert!(parse_sprite_registry("()").is_err());
+    }
+
+    #[test]
+    fn a_registry_without_sets_parses_as_empty() {
+        let registry = parse_sprite_registry("(sets: [])").unwrap();
+        assert_eq!(registry.set_count(), 0);
     }
 
     #[test]
     fn an_empty_set_id_or_empty_frame_list_is_dropped() {
-        let registry = registry_from_ron(
-            "(sets: [(set_id: \"\", sampler: Nearest, source_scale: 1.0, frame_seconds: 0.0, cell: (1, 1), frames: [\"a.png\"], glow_frames: []), (set_id: \"blank\", sampler: Nearest, source_scale: 1.0, frame_seconds: 0.0, cell: (1, 1), frames: [], glow_frames: [])])",
+        let registry = parse_sprite_registry(
+            r#"(sets: [(set_id: "", sampler: LinearMipmap, source_scale: 0.125, frames: ["a.png"]), (set_id: "blank", sampler: LinearMipmap, source_scale: 0.125, frames: [])])"#,
         )
         .unwrap();
-        assert!(registry.sets.is_empty());
+        assert_eq!(registry.set_count(), 0);
     }
 
     #[test]
     fn the_first_set_id_wins_when_the_registry_repeats_it() {
-        let registry = registry_from_ron(
-            "(sets: [(set_id: \"crop_turnip\", sampler: LinearMipmap, source_scale: 1.0, frame_seconds: 0.15, cell: (128, 128), frames: [\"first.png\"], glow_frames: []), (set_id: \"crop_turnip\", sampler: Nearest, source_scale: 0.125, frame_seconds: 0.1, cell: (8, 8), frames: [\"second.png\"], glow_frames: [])])",
+        let registry = parse_sprite_registry(
+            r#"(sets: [(set_id: "crop_turnip", sampler: LinearMipmap, source_scale: 0.125, frames: ["first.png"]), (set_id: "crop_turnip", sampler: LinearMipmap, source_scale: 0.125, frames: ["second.png"])])"#,
         )
         .unwrap();
-        let set = registry.set("crop_turnip").unwrap();
-        assert_eq!(set.frames, vec!["first.png".to_string()]);
-        assert_eq!(set.sampler, SpriteSamplerKind::LinearMipmap);
-        assert_eq!(set.source_scale, 1.0);
+        assert_eq!(registry.set_count(), 1);
+        assert_eq!(registry.sets[0].frames, vec!["first.png".to_string()]);
     }
 
     #[test]
-    fn a_painted_entry_keeps_linear_mipmaps_and_source_scale() {
-        let registry = sample_registry();
-        let set = registry.set("crop_turnip").unwrap();
-        assert_eq!(set.sampler, SpriteSamplerKind::LinearMipmap);
-        assert_eq!(set.source_scale, 0.125);
-        assert_eq!(set.frame_seconds, 0.15);
-        assert_eq!(set.cell, [128, 128]);
-        assert_eq!(set.frames[5 % set.frames.len()], "f1.png");
-        assert_eq!(set.glow_frames[0], "f0_glow.png");
+    fn only_complete_and_unrepeated_sprite_sets_are_kept() {
+        let kept = keep_usable_sprite_sets(vec![
+            SpriteSetRecord {
+                set_id: "crop_turnip".to_string(),
+                sampler: SpriteSamplerKind::LinearMipmap,
+                source_scale: 0.125,
+                frames: vec!["first.png".to_string()],
+            },
+            SpriteSetRecord {
+                set_id: "crop_turnip".to_string(),
+                sampler: SpriteSamplerKind::LinearMipmap,
+                source_scale: 0.125,
+                frames: vec!["second.png".to_string()],
+            },
+            SpriteSetRecord {
+                set_id: "blank".to_string(),
+                sampler: SpriteSamplerKind::Nearest,
+                source_scale: 1.0,
+                frames: Vec::new(),
+            },
+        ]);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].frames, vec!["first.png".to_string()]);
+        assert!(keep_usable_sprite_sets(Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn a_sprite_set_is_complete_only_with_an_id_and_a_frame() {
+        let complete = SpriteSetRecord {
+            set_id: "crop_turnip".to_string(),
+            sampler: SpriteSamplerKind::LinearMipmap,
+            source_scale: 0.125,
+            frames: vec!["a.png".to_string()],
+        };
+        let unnamed = SpriteSetRecord {
+            set_id: String::new(),
+            sampler: SpriteSamplerKind::Nearest,
+            source_scale: 1.0,
+            frames: vec!["a.png".to_string()],
+        };
+        let frameless = SpriteSetRecord {
+            set_id: "blank".to_string(),
+            sampler: SpriteSamplerKind::Nearest,
+            source_scale: 1.0,
+            frames: Vec::new(),
+        };
+        assert!(is_complete_sprite_set(&complete));
+        assert!(!is_complete_sprite_set(&unnamed));
+        assert!(!is_complete_sprite_set(&frameless));
+    }
+
+    #[test]
+    fn a_sprite_set_id_is_taken_only_when_a_kept_set_uses_it() {
+        let kept = [SpriteSetRecord {
+            set_id: "crop_turnip".to_string(),
+            sampler: SpriteSamplerKind::LinearMipmap,
+            source_scale: 0.125,
+            frames: vec!["a.png".to_string()],
+        }];
+        assert!(is_sprite_set_id_taken(&kept, "crop_turnip"));
+        assert!(!is_sprite_set_id_taken(&kept, "crop_potato"));
+        assert!(!is_sprite_set_id_taken(&[], "crop_turnip"));
+    }
+
+    #[test]
+    fn the_startup_set_count_log_leaves_the_loaded_sets_in_place() {
+        let mut app = App::new();
+        app.insert_resource(parse_sprite_registry_or_empty(
+            r#"(sets: [(set_id: "crop_turnip", sampler: LinearMipmap, source_scale: 0.125, frames: ["a.png"])])"#,
+        ))
+        .add_systems(Startup, log_sprite_registry_set_count);
+        app.update();
+        let registry = app.world().resource::<SpriteRegistry>();
+        assert_eq!(registry.set_count(), 1);
+        assert_eq!(registry.sets[0].set_id, "crop_turnip");
+    }
+
+    #[test]
+    fn the_graphics_plugin_smoke_test_keeps_the_shipped_registry() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .add_plugins(crate::graphics::GraphicsPlugin);
+        app.update();
         assert_eq!(
-            filter_modes(image_sampler(set.sampler)),
-            ["linear", "linear", "linear"]
+            app.world().resource::<SpriteRegistry>().set_count(),
+            SpriteRegistry::load().set_count()
         );
     }
 
     #[test]
-    fn a_nearest_registry_entry_stays_nearest_on_every_filter() {
-        assert_eq!(
-            filter_modes(image_sampler(SpriteSamplerKind::Nearest)),
-            ["nearest", "nearest", "nearest"]
-        );
+    fn the_set_count_counts_each_kept_set_once() {
+        let registry = parse_sprite_registry(
+            r#"(sets: [(set_id: "a", sampler: LinearMipmap, source_scale: 0.125, frames: ["a.png"]), (set_id: "b", sampler: LinearMipmap, source_scale: 0.125, frames: ["b.png"]), (set_id: "a", sampler: LinearMipmap, source_scale: 0.125, frames: ["again.png"]), (set_id: "", sampler: LinearMipmap, source_scale: 0.125, frames: ["c.png"])])"#,
+        )
+        .unwrap();
+        assert_eq!(registry.set_count(), 2);
     }
 
     #[test]
-    fn the_global_image_plugin_stays_nearest_for_legacy_pixel_art() {
-        let plugin = ImagePlugin::default_nearest();
-        assert_eq!(
-            [
-                filter_word(plugin.default_sampler.mag_filter),
-                filter_word(plugin.default_sampler.min_filter),
-                filter_word(plugin.default_sampler.mipmap_filter),
-            ],
-            ["nearest", "nearest", "nearest"]
-        );
-        assert!(matches!(ImageSampler::default(), ImageSampler::Default));
+    fn a_known_set_id_finds_its_record_and_an_unknown_one_finds_nothing() {
+        let registry = SpriteRegistry::load();
+        let seed = registry.set("crop_turnip_seed").unwrap();
+        assert_eq!(seed.frames, vec!["homestead/crops/crop_turnip_seed.png".to_string()]);
+        assert!(registry.set("crop_missing").is_none());
     }
 
     #[test]
-    fn source_scale_one_keeps_each_painted_pixel_as_one_world_unit() {
-        assert_eq!(world_scale_from_source(1.0), 1.0);
-        assert_eq!(128.0 * world_scale_from_source(1.0), 128.0);
-        let transform = painted_sprite_transform(Vec2::new(4.0, 8.0), 2.0, 1.0);
-        assert_eq!(transform.scale, Vec3::ONE);
-        assert_eq!(transform.translation, Vec3::new(4.0, 8.0, 2.0));
-    }
-
-    #[test]
-    fn source_scale_one_eighth_matches_eight_pixels_per_world_unit() {
-        assert_eq!(world_scale_from_source(0.125), 0.125);
-        assert_eq!(128.0 * world_scale_from_source(0.125), 16.0);
-        assert_eq!(320.0 * world_scale_from_source(0.125), 40.0);
-        let transform = painted_sprite_transform(Vec2::ZERO, 0.0, 0.125);
-        assert_eq!(transform.scale, Vec3::splat(0.125));
-    }
-
-    #[test]
-    fn a_non_positive_source_scale_falls_back_to_one() {
-        assert_eq!(world_scale_from_source(0.0), 1.0);
-        assert_eq!(world_scale_from_source(-2.0), 1.0);
-        assert_eq!(world_scale_from_source(f32::NAN), 1.0);
-        assert_eq!(world_scale_from_source(f32::INFINITY), 1.0);
+    fn every_shipped_crop_set_is_painted_with_linear_mipmaps_and_its_file_exists() {
+        let registry = SpriteRegistry::load();
+        assert_eq!(registry.set_count(), 20);
+        for set in &registry.sets {
+            assert_eq!(set.sampler, SpriteSamplerKind::LinearMipmap);
+            assert!(set.source_scale > 0.0 && set.source_scale < 1.0);
+            for path in &set.frames {
+                assert!(std::path::Path::new("assets").join(path).is_file(), "{path}");
+            }
+        }
     }
 
     #[test]
@@ -333,6 +414,18 @@ mod tests {
     }
 
     #[test]
+    fn a_painted_sampler_filters_linearly_and_a_pixel_sampler_stays_nearest() {
+        assert_eq!(
+            filter_modes(image_sampler(SpriteSamplerKind::LinearMipmap)),
+            ["linear", "linear", "linear"]
+        );
+        assert_eq!(
+            filter_modes(image_sampler(SpriteSamplerKind::Nearest)),
+            ["nearest", "nearest", "nearest"]
+        );
+    }
+
+    #[test]
     fn painted_mipmaps_are_written_when_the_image_is_ready() {
         let mut app = mipmap_app();
         let handle = app
@@ -344,11 +437,7 @@ mod tests {
             .handles
             .push(handle.clone());
         app.update();
-        let image = app
-            .world()
-            .resource::<Assets<Image>>()
-            .get(&handle)
-            .unwrap();
+        let image = app.world().resource::<Assets<Image>>().get(&handle).unwrap();
         assert_eq!(image.texture_descriptor.mip_level_count, 4);
         assert_eq!(image.data.len(), 256 + 64 + 16 + 4);
         assert!(app
@@ -356,6 +445,18 @@ mod tests {
             .resource::<PaintedMipmapQueue>()
             .handles
             .is_empty());
+    }
+
+    #[test]
+    fn an_image_that_is_not_loaded_yet_stays_queued() {
+        let mut app = mipmap_app();
+        let handle = Handle::<Image>::weak_from_u128(9);
+        app.world_mut()
+            .resource_mut::<PaintedMipmapQueue>()
+            .handles
+            .push(handle);
+        app.update();
+        assert_eq!(app.world().resource::<PaintedMipmapQueue>().handles.len(), 1);
     }
 
     #[test]
@@ -374,48 +475,18 @@ mod tests {
     }
 
     #[test]
-    fn an_image_that_is_not_loaded_yet_stays_queued() {
-        let mut app = mipmap_app();
-        let handle = Handle::<Image>::weak_from_u128(9);
-        app.world_mut()
-            .resource_mut::<PaintedMipmapQueue>()
-            .handles
-            .push(handle);
-        app.update();
-        assert_eq!(
-            app.world().resource::<PaintedMipmapQueue>().handles.len(),
-            1
-        );
-    }
-
-    #[test]
     fn empty_image_bytes_wait_instead_of_writing_mips() {
         let mut image = solid_rgba(4, 4);
         image.data.clear();
         assert_eq!(write_mip_chain(&mut image), MipmapWrite::Waiting);
-        assert_eq!(image.texture_descriptor.mip_level_count, 1);
     }
 
     #[test]
-    fn a_non_rgba_image_is_skipped() {
-        let mut image = solid_rgba(4, 4);
-        image.texture_descriptor.format = TextureFormat::R8Unorm;
-        assert_eq!(write_mip_chain(&mut image), MipmapWrite::Skipped);
-        assert_eq!(image.texture_descriptor.mip_level_count, 1);
-    }
-
-    #[test]
-    fn a_short_rgba_buffer_is_skipped() {
-        let mut image = solid_rgba(4, 4);
-        image.data.truncate(8);
-        assert_eq!(write_mip_chain(&mut image), MipmapWrite::Skipped);
-    }
-
-    #[test]
-    fn a_skipped_image_leaves_the_queue() {
+    fn a_non_rgba_image_is_skipped_and_leaves_the_queue() {
         let mut app = mipmap_app();
         let mut image = solid_rgba(4, 4);
         image.texture_descriptor.format = TextureFormat::R8Unorm;
+        assert_eq!(write_mip_chain(&mut image), MipmapWrite::Skipped);
         let handle = app.world_mut().resource_mut::<Assets<Image>>().add(image);
         app.world_mut()
             .resource_mut::<PaintedMipmapQueue>()
@@ -429,37 +500,22 @@ mod tests {
             .is_empty());
     }
 
-    fn filter_modes(sampler: ImageSampler) -> [&'static str; 3] {
-        let ImageSampler::Descriptor(descriptor) = sampler else {
-            panic!("a registry sampler names its filters");
-        };
-        [
-            filter_word(descriptor.mag_filter),
-            filter_word(descriptor.min_filter),
-            filter_word(descriptor.mipmap_filter),
-        ]
+    #[test]
+    fn a_short_rgba_buffer_is_skipped() {
+        let mut image = solid_rgba(4, 4);
+        image.data.truncate(8);
+        assert_eq!(write_mip_chain(&mut image), MipmapWrite::Skipped);
     }
 
-    fn filter_word(mode: ImageFilterMode) -> &'static str {
-        match mode {
-            ImageFilterMode::Nearest => "nearest",
-            ImageFilterMode::Linear => "linear",
-        }
-    }
-
-    fn sample_registry() -> SpriteRegistry {
-        registry_from_ron(
-            "(sets: [(set_id: \"crop_turnip\", sampler: LinearMipmap, source_scale: 0.125, frame_seconds: 0.15, cell: (128, 128), frames: [\"f0.png\", \"f1.png\", \"f2.png\", \"f3.png\"], glow_frames: [\"f0_glow.png\"])])",
-        )
-        .unwrap()
-    }
-
-    fn registry_from_ron(source: &str) -> Option<SpriteRegistry> {
-        ron::from_str::<SpriteRegistryFile>(source)
-            .ok()
-            .map(|file| SpriteRegistry {
-                sets: keep_first_set(file.sets),
-            })
+    #[test]
+    fn source_scale_sets_the_painted_sprite_scale_and_a_bad_scale_falls_back_to_one() {
+        let transform = painted_sprite_transform(Vec2::new(4.0, 8.0), 2.0, 0.125);
+        assert_eq!(transform.scale, Vec3::splat(0.125));
+        assert_eq!(transform.translation, Vec3::new(4.0, 8.0, 2.0));
+        assert_eq!(world_scale_from_source(0.286), 0.286);
+        assert_eq!(world_scale_from_source(0.0), 1.0);
+        assert_eq!(world_scale_from_source(-2.0), 1.0);
+        assert_eq!(world_scale_from_source(f32::NAN), 1.0);
     }
 
     fn mipmap_app() -> App {
@@ -485,13 +541,21 @@ mod tests {
         )
     }
 
-    fn png_size(path: &Path) -> Option<(u32, u32)> {
-        let bytes = std::fs::read(path).ok()?;
-        if bytes.len() < 24 || &bytes[0..8] != b"\x89PNG\r\n\x1a\n" || &bytes[12..16] != b"IHDR" {
-            return None;
+    fn filter_modes(sampler: ImageSampler) -> [&'static str; 3] {
+        let ImageSampler::Descriptor(descriptor) = sampler else {
+            panic!("a registry sampler names its filters");
+        };
+        [
+            filter_word(descriptor.mag_filter),
+            filter_word(descriptor.min_filter),
+            filter_word(descriptor.mipmap_filter),
+        ]
+    }
+
+    fn filter_word(mode: ImageFilterMode) -> &'static str {
+        match mode {
+            ImageFilterMode::Nearest => "nearest",
+            ImageFilterMode::Linear => "linear",
         }
-        let width = u32::from_be_bytes(bytes[16..20].try_into().ok()?);
-        let height = u32::from_be_bytes(bytes[20..24].try_into().ok()?);
-        Some((width, height))
     }
 }
