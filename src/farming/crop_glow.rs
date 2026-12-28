@@ -83,9 +83,15 @@ fn advance_pulse(
 fn glow_pose(stage: PlotStage) -> Option<(CropKind, &'static str, bool)> {
     match stage {
         PlotStage::Soil | PlotStage::Tilled => None,
-        PlotStage::Growing { crop, days, .. } => {
-            Some((crop, growth_stage_name(days, crop.days_to_mature()), false))
-        }
+        PlotStage::Growing {
+            crop,
+            days,
+            watered,
+        } => Some((
+            crop,
+            growth_stage_name(days, watered, crop.days_to_mature()),
+            false,
+        )),
         PlotStage::Ready { crop } => Some((crop, "ready_pulse", true)),
     }
 }
@@ -108,6 +114,7 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
 
     use super::*;
+    use crate::farming::crops::{advance_plot_day, plant_plot, water_plot};
     use crate::graphics::painted_sprites::load_painted_sprites;
     use crate::graphics::sprite_registry::register_sprite_registry;
 
@@ -159,7 +166,7 @@ mod tests {
             .clone();
         assert_eq!(
             sprite_path(&app, &image),
-            "homestead/crops/crop_turnip_seed_glow.png"
+            "homestead/crops/crop_turnip_sprout_glow.png"
         );
         assert_eq!(
             app.world().entity(glow).get::<Visibility>().copied(),
@@ -228,6 +235,45 @@ mod tests {
             .path()
             .to_string_lossy()
             .into_owned()
+    }
+
+    #[test]
+    fn the_glow_follows_every_growth_stage_of_the_crop_sprite() {
+        for crop in [CropKind::Turnip, CropKind::Potato] {
+            let mut app = glow_app(Season::Spring);
+            let (soil, _, glow) = spawn_plot(&mut app, plant_plot(PlotStage::Tilled, crop).0);
+            let mut stage = plant_plot(PlotStage::Tilled, crop).0;
+            let mut glowed = Vec::new();
+            while let PlotStage::Growing { days, watered, .. } = stage {
+                app.world_mut().get_mut::<CropPlot>(soil).unwrap().stage = stage;
+                app.update();
+                let image = app
+                    .world()
+                    .entity(glow)
+                    .get::<Sprite>()
+                    .unwrap()
+                    .image
+                    .clone();
+                let path = sprite_path(&app, &image);
+                let stage_name = growth_stage_name(days, watered, crop.days_to_mature());
+                assert!(path.ends_with(&format!("_{stage_name}_glow.png")), "{path}");
+                glowed.push(path);
+                stage = if watered {
+                    advance_plot_day(stage)
+                } else {
+                    water_plot(stage).0
+                };
+            }
+            let crop_name = if crop == CropKind::Turnip {
+                "turnip"
+            } else {
+                "potato"
+            };
+            for stage_name in ["seed", "sprout", "growing", "mature"] {
+                let path = format!("homestead/crops/crop_{crop_name}_{stage_name}_glow.png");
+                assert!(glowed.contains(&path), "{path} is never shown");
+            }
+        }
     }
 
     #[test]
