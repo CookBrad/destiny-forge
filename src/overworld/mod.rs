@@ -1,4 +1,5 @@
 mod animals;
+mod forge_station;
 pub mod camera;
 pub mod eating;
 mod ground_tiles;

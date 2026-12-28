@@ -80,6 +80,7 @@ impl Plugin for UiPlugin {
             .init_resource::<SkillBindings>()
             .init_resource::<SkillBarDrag>()
             .add_event::<FoodEaten>()
+            .add_event::<crate::forging::ItemForged>()
             .add_systems(Startup, (setup_health_bar_assets, setup_skill_icon_assets))
             .add_systems(
                 OnEnter(GameState::Title),
