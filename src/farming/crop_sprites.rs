@@ -60,7 +60,7 @@ fn crop_pose(stage: PlotStage) -> Option<(CropKind, &'static str)> {
     }
 }
 
-fn growth_stage_name(days: u8, watered: bool, days_to_mature: u8) -> &'static str {
+pub(crate) fn growth_stage_name(days: u8, watered: bool, days_to_mature: u8) -> &'static str {
     ["seed", "sprout", "growing", "mature"][growth_frame_index(days, watered, days_to_mature)]
 }
 
@@ -73,7 +73,7 @@ fn growth_frame_index(days: u8, watered: bool, days_to_mature: u8) -> usize {
     (step * 3 / last_step).min(3)
 }
 
-fn crop_set_id(crop: CropKind, season: Season, stage_name: &str) -> String {
+pub(crate) fn crop_set_id(crop: CropKind, season: Season, stage_name: &str) -> String {
     let crop_name = match crop {
         CropKind::Turnip => "turnip",
         CropKind::Potato => "potato",
