@@ -7,7 +7,7 @@ use crate::ui::inventory_window::{handle_inventory_eat_request, inventory_closed
 use super::animals::move_farm_animals;
 use super::camera::{follow_exploration_camera, init_exploration_camera, FollowExplorationCamera};
 use super::eating::{play_homestead_eat_cycle, start_homestead_eat_cycle};
-use super::forge_station::{animate_forge_furnace, ForgeFurnaceAnimation};
+use super::forge_station::{animate_forge_furnace, paint_forge_props, ForgeFurnaceAnimation};
 use super::ground_tiles::paint_homestead_ground;
 use super::interaction::{
     overworld_interaction, try_sleep_at_bed, update_overworld_interaction_prompt,
@@ -68,6 +68,7 @@ impl Plugin for OverworldPlugin {
                 sync_overworld_ambient,
                 paint_homestead_ground,
                 animate_forge_furnace,
+                paint_forge_props,
             )
                 .run_if(in_state(GameState::Overworld)),
         );

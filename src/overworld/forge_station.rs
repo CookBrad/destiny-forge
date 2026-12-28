@@ -84,6 +84,77 @@ fn paint_furnace_layer(painted: &PaintedSprites, sprite: &mut Sprite, set_id: &s
     sprite.anchor = Anchor::BottomCenter;
 }
 
+#[derive(Component)]
+pub(crate) struct ForgeAnvilSprite;
+
+#[derive(Component)]
+pub(crate) struct ForgeAnvilGlow;
+
+#[derive(Component)]
+pub(crate) struct ForgeWorkbenchSprite;
+
+type ForgePropSprites<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Sprite,
+        Has<ForgeAnvilSprite>,
+        Has<ForgeAnvilGlow>,
+        Has<ForgeWorkbenchSprite>,
+    ),
+    Or<(
+        Added<ForgeAnvilSprite>,
+        Added<ForgeAnvilGlow>,
+        Added<ForgeWorkbenchSprite>,
+    )>,
+>;
+
+pub(crate) fn paint_forge_props(
+    painted: Option<Res<PaintedSprites>>,
+    mut props: ForgePropSprites,
+) {
+    let Some(painted) = painted else {
+        return;
+    };
+    for (mut sprite, anvil, glow, workbench) in &mut props {
+        let prop = ForgeProp::from_markers(anvil, glow, workbench);
+        if let Some(set_id) = forge_prop_set_id(prop) {
+            paint_furnace_layer(&painted, &mut sprite, set_id, 0);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ForgeProp {
+    Anvil,
+    AnvilGlow,
+    Workbench,
+    None,
+}
+
+impl ForgeProp {
+    fn from_markers(anvil: bool, glow: bool, workbench: bool) -> Self {
+        if anvil {
+            Self::Anvil
+        } else if glow {
+            Self::AnvilGlow
+        } else if workbench {
+            Self::Workbench
+        } else {
+            Self::None
+        }
+    }
+}
+
+fn forge_prop_set_id(prop: ForgeProp) -> Option<&'static str> {
+    match prop {
+        ForgeProp::Anvil => Some("prop_anvil"),
+        ForgeProp::AnvilGlow => Some("prop_anvil_glow"),
+        ForgeProp::Workbench => Some("prop_workbench"),
+        ForgeProp::None => Option::None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -234,5 +305,82 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_homestead_forge_shows_the_painted_anvil_its_glow_and_the_workbench() {
+        let mut app = furnace_app(0.3);
+        app.add_systems(Update, paint_forge_props);
+        homestead_furnace(&mut app);
+        app.update();
+        let world = app.world_mut();
+        let anvil = world
+            .query_filtered::<Entity, With<ForgeAnvilSprite>>()
+            .single(world);
+        let glow = world
+            .query_filtered::<Entity, With<ForgeAnvilGlow>>()
+            .single(world);
+        let workbench = world
+            .query_filtered::<Entity, With<ForgeWorkbenchSprite>>()
+            .single(world);
+        assert_eq!(sprite_path(&app, anvil), "homestead/props/prop_anvil.png");
+        assert_eq!(sprite_path(&app, glow), "homestead/props/prop_anvil_glow.png");
+        assert_eq!(
+            sprite_path(&app, workbench),
+            "homestead/props/prop_workbench.png"
+        );
+        assert_eq!(
+            app.world().entity(glow).get::<Parent>().map(|parent| parent.get()),
+            Some(anvil)
+        );
+        let floor_surface = 31.0 * 32.0;
+        for prop in [anvil, workbench] {
+            let transform = app.world().entity(prop).get::<Transform>().unwrap();
+            assert_eq!(transform.translation.y, floor_surface);
+            assert_eq!(
+                app.world().entity(prop).get::<Sprite>().unwrap().anchor,
+                bevy::sprite::Anchor::BottomCenter
+            );
+        }
+        assert_eq!(
+            app.world()
+                .entity(workbench)
+                .get::<Sprite>()
+                .unwrap()
+                .custom_size,
+            Some(Vec2::new(24.0, 16.0))
+        );
+        assert_eq!(
+            app.world().entity(anvil).get::<Sprite>().unwrap().custom_size,
+            Some(Vec2::splat(16.0))
+        );
+    }
+
+    #[test]
+    fn every_forge_prop_painting_is_shipped_in_the_registry() {
+        let mut app = App::new();
+        register_sprite_registry(&mut app);
+        let registry = app.world().resource::<SpriteRegistry>();
+        for set_id in ["prop_anvil", "prop_anvil_glow", "prop_workbench"] {
+            let set = registry
+                .sets
+                .iter()
+                .find(|set| set.set_id == set_id)
+                .unwrap_or_else(|| panic!("{set_id} is missing from sprites.ron"));
+            assert_eq!(set.frames.len(), 1);
+            assert!(std::path::Path::new("assets").join(&set.frames[0]).is_file());
+        }
+    }
+
+    #[test]
+    fn a_sprite_that_is_not_a_forge_prop_gets_no_prop_painting() {
+        assert_eq!(
+            forge_prop_set_id(ForgeProp::from_markers(false, false, false)),
+            None
+        );
+        assert_eq!(
+            forge_prop_set_id(ForgeProp::from_markers(true, false, false)),
+            Some("prop_anvil")
+        );
     }
 }
