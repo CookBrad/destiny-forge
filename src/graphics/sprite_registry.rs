@@ -14,7 +14,7 @@ pub(crate) fn register_sprite_registry(app: &mut App) {
 
 #[derive(Resource, Clone, Debug)]
 pub(crate) struct SpriteRegistry {
-    sets: Vec<SpriteSetRecord>,
+    pub(crate) sets: Vec<SpriteSetRecord>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -24,10 +24,16 @@ struct SpriteRegistryFile {
 
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct SpriteSetRecord {
-    set_id: String,
+    pub(crate) set_id: String,
+    #[serde(default = "default_crop_sampler")]
     pub(crate) sampler: SpriteSamplerKind,
     pub(crate) source_scale: f32,
+    pub(crate) cell: [u32; 2],
     pub(crate) frames: Vec<String>,
+}
+
+fn default_crop_sampler() -> SpriteSamplerKind {
+    SpriteSamplerKind::LinearMipmap
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -226,7 +232,7 @@ mod tests {
     #[test]
     fn valid_registry_text_loads_its_sets() {
         let registry = parse_sprite_registry_or_empty(
-            r#"(sets: [(set_id: "crop_turnip", sampler: LinearMipmap, source_scale: 0.125, frames: ["a.png"])])"#,
+            r#"(sets: [(set_id: "crop_turnip", sampler: LinearMipmap, source_scale: 0.125, cell: (128, 128), frames: ["a.png"])])"#,
         );
         assert_eq!(registry.set_count(), 1);
         assert_eq!(registry.sets[0].set_id, "crop_turnip");
@@ -254,7 +260,7 @@ mod tests {
     #[test]
     fn an_empty_set_id_or_empty_frame_list_is_dropped() {
         let registry = parse_sprite_registry(
-            r#"(sets: [(set_id: "", sampler: LinearMipmap, source_scale: 0.125, frames: ["a.png"]), (set_id: "blank", sampler: LinearMipmap, source_scale: 0.125, frames: [])])"#,
+            r#"(sets: [(set_id: "", sampler: LinearMipmap, source_scale: 0.125, cell: (128, 128), frames: ["a.png"]), (set_id: "blank", sampler: LinearMipmap, source_scale: 0.125, cell: (128, 128), frames: [])])"#,
         )
         .unwrap();
         assert_eq!(registry.set_count(), 0);
@@ -263,7 +269,7 @@ mod tests {
     #[test]
     fn the_first_set_id_wins_when_the_registry_repeats_it() {
         let registry = parse_sprite_registry(
-            r#"(sets: [(set_id: "crop_turnip", sampler: LinearMipmap, source_scale: 0.125, frames: ["first.png"]), (set_id: "crop_turnip", sampler: LinearMipmap, source_scale: 0.125, frames: ["second.png"])])"#,
+            r#"(sets: [(set_id: "crop_turnip", sampler: LinearMipmap, source_scale: 0.125, cell: (128, 128), frames: ["first.png"]), (set_id: "crop_turnip", sampler: LinearMipmap, source_scale: 0.125, cell: (128, 128), frames: ["second.png"])])"#,
         )
         .unwrap();
         assert_eq!(registry.set_count(), 1);
@@ -277,18 +283,21 @@ mod tests {
                 set_id: "crop_turnip".to_string(),
                 sampler: SpriteSamplerKind::LinearMipmap,
                 source_scale: 0.125,
+                cell: [128, 128],
                 frames: vec!["first.png".to_string()],
             },
             SpriteSetRecord {
                 set_id: "crop_turnip".to_string(),
                 sampler: SpriteSamplerKind::LinearMipmap,
                 source_scale: 0.125,
+                cell: [128, 128],
                 frames: vec!["second.png".to_string()],
             },
             SpriteSetRecord {
                 set_id: "blank".to_string(),
                 sampler: SpriteSamplerKind::Nearest,
                 source_scale: 1.0,
+                cell: [128, 128],
                 frames: Vec::new(),
             },
         ]);
@@ -303,18 +312,21 @@ mod tests {
             set_id: "crop_turnip".to_string(),
             sampler: SpriteSamplerKind::LinearMipmap,
             source_scale: 0.125,
+            cell: [128, 128],
             frames: vec!["a.png".to_string()],
         };
         let unnamed = SpriteSetRecord {
             set_id: String::new(),
             sampler: SpriteSamplerKind::Nearest,
             source_scale: 1.0,
+            cell: [128, 128],
             frames: vec!["a.png".to_string()],
         };
         let frameless = SpriteSetRecord {
             set_id: "blank".to_string(),
             sampler: SpriteSamplerKind::Nearest,
             source_scale: 1.0,
+            cell: [128, 128],
             frames: Vec::new(),
         };
         assert!(is_complete_sprite_set(&complete));
@@ -328,6 +340,7 @@ mod tests {
             set_id: "crop_turnip".to_string(),
             sampler: SpriteSamplerKind::LinearMipmap,
             source_scale: 0.125,
+            cell: [128, 128],
             frames: vec!["a.png".to_string()],
         }];
         assert!(is_sprite_set_id_taken(&kept, "crop_turnip"));
@@ -339,7 +352,7 @@ mod tests {
     fn the_startup_set_count_log_leaves_the_loaded_sets_in_place() {
         let mut app = App::new();
         app.insert_resource(parse_sprite_registry_or_empty(
-            r#"(sets: [(set_id: "crop_turnip", sampler: LinearMipmap, source_scale: 0.125, frames: ["a.png"])])"#,
+            r#"(sets: [(set_id: "crop_turnip", sampler: LinearMipmap, source_scale: 0.125, cell: (128, 128), frames: ["a.png"])])"#,
         ))
         .add_systems(Startup, log_sprite_registry_set_count);
         app.update();
@@ -364,7 +377,7 @@ mod tests {
     #[test]
     fn the_set_count_counts_each_kept_set_once() {
         let registry = parse_sprite_registry(
-            r#"(sets: [(set_id: "a", sampler: LinearMipmap, source_scale: 0.125, frames: ["a.png"]), (set_id: "b", sampler: LinearMipmap, source_scale: 0.125, frames: ["b.png"]), (set_id: "a", sampler: LinearMipmap, source_scale: 0.125, frames: ["again.png"]), (set_id: "", sampler: LinearMipmap, source_scale: 0.125, frames: ["c.png"])])"#,
+            r#"(sets: [(set_id: "a", sampler: LinearMipmap, source_scale: 0.125, cell: (128, 128), frames: ["a.png"]), (set_id: "b", sampler: LinearMipmap, source_scale: 0.125, cell: (128, 128), frames: ["b.png"]), (set_id: "a", sampler: LinearMipmap, source_scale: 0.125, cell: (128, 128), frames: ["again.png"]), (set_id: "", sampler: LinearMipmap, source_scale: 0.125, cell: (128, 128), frames: ["c.png"])])"#,
         )
         .unwrap();
         assert_eq!(registry.set_count(), 2);
@@ -381,7 +394,7 @@ mod tests {
     #[test]
     fn every_shipped_crop_set_is_painted_with_linear_mipmaps_and_its_file_exists() {
         let registry = SpriteRegistry::load();
-        assert_eq!(registry.set_count(), 20);
+        assert_eq!(registry.set_count(), 28);
         for set in &registry.sets {
             assert_eq!(set.sampler, SpriteSamplerKind::LinearMipmap);
             assert!(set.source_scale > 0.0 && set.source_scale < 1.0);
