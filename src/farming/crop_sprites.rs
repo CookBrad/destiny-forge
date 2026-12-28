@@ -48,27 +48,29 @@ fn crop_set_for_stage(season: Season, stage: PlotStage) -> Option<String> {
 fn crop_pose(stage: PlotStage) -> Option<(CropKind, &'static str)> {
     match stage {
         PlotStage::Soil | PlotStage::Tilled => None,
-        PlotStage::Growing { crop, days, .. } => {
-            Some((crop, growth_stage_name(days, crop.days_to_mature())))
-        }
+        PlotStage::Growing {
+            crop,
+            days,
+            watered,
+        } => Some((
+            crop,
+            growth_stage_name(days, watered, crop.days_to_mature()),
+        )),
         PlotStage::Ready { crop } => Some((crop, "ready")),
     }
 }
 
-pub(crate) fn growth_stage_name(days: u8, days_to_mature: u8) -> &'static str {
-    ["seed", "sprout", "growing", "mature"][growth_frame_index(days, days_to_mature)]
+pub(crate) fn growth_stage_name(days: u8, watered: bool, days_to_mature: u8) -> &'static str {
+    ["seed", "sprout", "growing", "mature"][growth_frame_index(days, watered, days_to_mature)]
 }
 
-fn growth_frame_index(days: u8, days_to_mature: u8) -> usize {
-    let last = days_to_mature.saturating_sub(1);
-    if days == 0 || last == 0 {
+fn growth_frame_index(days: u8, watered: bool, days_to_mature: u8) -> usize {
+    let last_step = (days_to_mature as usize * 2).saturating_sub(1);
+    if last_step == 0 {
         return 0;
     }
-    if days >= last {
-        return 3;
-    }
-    let slot = 1 + (days as usize - 1) * 2 / (last as usize - 1).max(1);
-    slot.min(2)
+    let step = days as usize * 2 + usize::from(watered);
+    (step * 3 / last_step).min(3)
 }
 
 pub(crate) fn crop_set_id(crop: CropKind, season: Season, stage_name: &str) -> String {
@@ -87,6 +89,7 @@ pub(crate) fn crop_set_id(crop: CropKind, season: Season, stage_name: &str) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::farming::crops::{advance_plot_day, plant_plot, water_plot};
     use crate::farming::plots::{CropPlot, CropSoilSprite};
     use crate::graphics::painted_sprites::load_painted_sprites;
     use crate::graphics::sprite_registry::{register_sprite_registry, SpriteRegistry};
@@ -94,7 +97,7 @@ mod tests {
     #[test]
     fn show_crop_sprites_paints_the_crop_and_hides_water() {
         let mut app = painted_crop_app();
-        let (plant, water) = spawn_watered_turnip_plot(&mut app, 0);
+        let (plant, water) = spawn_turnip_plot(&mut app, 0, false);
         app.update();
         let sprite = app.world().entity(plant).get::<Sprite>().unwrap().clone();
         assert_eq!(
@@ -128,6 +131,10 @@ mod tests {
     }
 
     fn spawn_watered_turnip_plot(app: &mut App, days: u8) -> (Entity, Entity) {
+        spawn_turnip_plot(app, days, true)
+    }
+
+    fn spawn_turnip_plot(app: &mut App, days: u8, watered: bool) -> (Entity, Entity) {
         let soil = app
             .world_mut()
             .spawn((
@@ -138,7 +145,7 @@ mod tests {
                     stage: PlotStage::Growing {
                         crop: CropKind::Turnip,
                         days,
-                        watered: true,
+                        watered,
                     },
                 },
             ))
@@ -176,7 +183,7 @@ mod tests {
     fn a_winter_crop_shows_its_frost_painting() {
         let mut app = painted_crop_app();
         *app.world_mut().resource_mut::<Season>() = Season::Winter;
-        let (plant, _) = spawn_watered_turnip_plot(&mut app, 0);
+        let (plant, _) = spawn_turnip_plot(&mut app, 0, false);
         app.update();
         let sprite = app.world().entity(plant).get::<Sprite>().unwrap().clone();
         assert_eq!(
@@ -229,11 +236,91 @@ mod tests {
     }
 
     #[test]
-    fn growth_starts_as_a_seed_and_finishes_mature() {
-        assert_eq!(growth_frame_index(0, 3), 0);
-        assert_eq!(growth_frame_index(1, 3), 1);
-        assert_eq!(growth_frame_index(2, 3), 3);
-        assert_eq!(growth_stage_name(1, 2), "mature");
+    fn glimmerbulb_shows_seed_sprout_growing_and_mature_during_normal_growth() {
+        assert_eq!(
+            growth_stages_during_normal_growth(CropKind::Turnip),
+            ["seed", "sprout", "growing", "mature"]
+        );
+    }
+
+    fn growth_stages_during_normal_growth(crop: CropKind) -> Vec<&'static str> {
+        let mut stage = plant_plot(PlotStage::Tilled, crop).0;
+        let mut names = Vec::new();
+        while let PlotStage::Growing { days, watered, .. } = stage {
+            names.push(growth_stage_name(days, watered, crop.days_to_mature()));
+            stage = if watered {
+                advance_plot_day(stage)
+            } else {
+                water_plot(stage).0
+            };
+        }
+        assert!(matches!(stage, PlotStage::Ready { .. }));
+        names
+    }
+
+    #[test]
+    fn lumen_tuber_shows_seed_sprout_growing_and_mature_during_normal_growth() {
+        let names = growth_stages_during_normal_growth(CropKind::Potato);
+        assert_eq!(names.first(), Some(&"seed"));
+        assert_eq!(names.last(), Some(&"mature"));
+        for stage_name in ["seed", "sprout", "growing", "mature"] {
+            assert!(names.contains(&stage_name), "{stage_name} never shows");
+        }
+    }
+
+    #[test]
+    fn every_growth_stage_is_painted_for_both_crops_in_summer_and_winter() {
+        for crop in [CropKind::Turnip, CropKind::Potato] {
+            for season in [Season::Spring, Season::Winter] {
+                let painted = painted_stages_during_normal_growth(crop, season);
+                let frost = if season == Season::Winter {
+                    "_frost"
+                } else {
+                    ""
+                };
+                let crop_name = if crop == CropKind::Turnip {
+                    "turnip"
+                } else {
+                    "potato"
+                };
+                for stage_name in ["seed", "sprout", "growing", "mature"] {
+                    let path = format!("homestead/crops/crop_{crop_name}_{stage_name}{frost}.png");
+                    assert!(painted.contains(&path), "{path} is never painted");
+                }
+            }
+        }
+    }
+
+    fn painted_stages_during_normal_growth(crop: CropKind, season: Season) -> Vec<String> {
+        let mut app = painted_crop_app();
+        *app.world_mut().resource_mut::<Season>() = season;
+        let (plant, _) = spawn_watered_turnip_plot(&mut app, 0);
+        let soil = app
+            .world_mut()
+            .query_filtered::<Entity, With<CropSoilSprite>>()
+            .single(app.world());
+        let mut stage = plant_plot(PlotStage::Tilled, crop).0;
+        let mut painted = Vec::new();
+        while let PlotStage::Growing { watered, .. } = stage {
+            app.world_mut()
+                .entity_mut(soil)
+                .get_mut::<CropPlot>()
+                .unwrap()
+                .stage = stage;
+            app.update();
+            let sprite = app.world().entity(plant).get::<Sprite>().unwrap().clone();
+            painted.push(sprite_path(&app, &sprite.image));
+            stage = if watered {
+                advance_plot_day(stage)
+            } else {
+                water_plot(stage).0
+            };
+        }
+        painted
+    }
+
+    #[test]
+    fn a_ready_crop_shows_its_ready_painting() {
         assert_eq!(
             crop_set_for_stage(
                 Season::Spring,
