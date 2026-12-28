@@ -110,7 +110,11 @@ pub fn cleanup_title_menu(mut commands: Commands, menus: Query<Entity, With<Titl
     }
 }
 
-pub fn spawn_pause_menu(mut commands: Commands, settings: Res<AudioSettings>) {
+pub fn spawn_pause_menu(
+    mut commands: Commands,
+    settings: Res<AudioSettings>,
+    game_state: Res<State<GameState>>,
+) {
     commands
         .spawn((
             Node {
@@ -145,7 +149,15 @@ pub fn spawn_pause_menu(mut commands: Commands, settings: Res<AudioSettings>) {
                 TextColor(Color::srgb(0.78, 0.82, 0.88)),
             ));
             parent.spawn((
-                Text::new("Q — Return to homestead"),
+                Text::new(pause_leave_hint(game_state.get())),
+                TextFont {
+                    font_size: 22.0,
+                    ..default()
+                },
+                TextColor(Color::srgb(0.78, 0.82, 0.88)),
+            ));
+            parent.spawn((
+                Text::new(pause_default_binds(game_state.get())),
                 TextFont {
                     font_size: 22.0,
                     ..default()
@@ -153,6 +165,22 @@ pub fn spawn_pause_menu(mut commands: Commands, settings: Res<AudioSettings>) {
                 TextColor(Color::srgb(0.78, 0.82, 0.88)),
             ));
         });
+}
+
+fn pause_leave_hint(game_state: &GameState) -> &'static str {
+    match game_state {
+        GameState::Dungeon => "Q — Return to homestead",
+        _ => "Q — Return to title",
+    }
+}
+
+fn pause_default_binds(game_state: &GameState) -> &'static str {
+    match game_state {
+        GameState::Dungeon => {
+            "WASD — Move  ·  Space — Jump  ·  E (hold) — Carve corpse  ·  E — Exit ladder"
+        }
+        _ => "WASD — Move  ·  E — Interact  ·  Space — Use tool",
+    }
 }
 
 pub fn cleanup_pause_menu(mut commands: Commands, menus: Query<Entity, With<PauseMenu>>) {
@@ -181,7 +209,7 @@ pub fn pause_menu_input(
         next_play.set(DungeonPlayState::Running);
     }
 
-    if actions.just_pressed(Action::ReturnToHomestead) {
+    if actions.just_pressed(Action::LeaveToPreviousScreen) {
         next_game.set(GameState::Overworld);
     }
 }
@@ -260,7 +288,121 @@ pub fn cleanup_death_menu(mut commands: Commands, menus: Query<Entity, With<Deat
 }
 
 pub fn death_menu_input(actions: Res<ActionState>, mut next_game: ResMut<NextState<GameState>>) {
-    if actions.just_pressed(Action::ReturnToHomestead) {
+    if actions.just_pressed(Action::LeaveToPreviousScreen) {
         next_game.set(GameState::Overworld);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+    use bevy::prelude::*;
+    use bevy::state::app::StatesPlugin;
+
+    use super::{pause_default_binds, pause_leave_hint, spawn_pause_menu, PauseMenu};
+    use crate::audio::AudioSettings;
+    use crate::core::{DungeonPlayState, GamePaused, GameState, OverworldPlayState};
+    use crate::ui::plugin::add_pause_systems;
+
+    #[test]
+    fn the_dungeon_pause_menu_says_q_returns_to_the_homestead() {
+        assert_eq!(
+            pause_leave_hint(&GameState::Dungeon),
+            "Q — Return to homestead"
+        );
+    }
+
+    #[test]
+    fn the_overworld_pause_menu_says_q_returns_to_the_title() {
+        assert_eq!(pause_leave_hint(&GameState::Overworld), "Q — Return to title");
+    }
+
+    #[test]
+    fn the_dungeon_binds_line_lists_jump_carve_and_exit_ladder() {
+        assert_eq!(
+            pause_default_binds(&GameState::Dungeon),
+            "WASD — Move  ·  Space — Jump  ·  E (hold) — Carve corpse  ·  E — Exit ladder"
+        );
+    }
+
+    #[test]
+    fn the_overworld_binds_line_lists_move_interact_and_use_tool() {
+        assert_eq!(
+            pause_default_binds(&GameState::Overworld),
+            "WASD — Move  ·  E — Interact  ·  Space — Use tool"
+        );
+    }
+
+    #[test]
+    fn spawning_the_pause_menu_in_the_dungeon_shows_the_homestead_hint_and_the_dungeon_binds() {
+        let texts = spawned_pause_texts(GameState::Dungeon);
+
+        assert!(texts.iter().any(|text| text == "Paused"));
+        assert!(texts.iter().any(|text| text == "Q — Return to homestead"));
+        assert!(texts.iter().any(|text| text == pause_default_binds(&GameState::Dungeon)));
+        assert!(!texts.iter().any(|text| text == pause_default_binds(&GameState::Overworld)));
+    }
+
+    #[test]
+    fn spawning_the_pause_menu_in_the_overworld_shows_the_title_hint_and_the_overworld_binds() {
+        let texts = spawned_pause_texts(GameState::Overworld);
+
+        assert!(texts.iter().any(|text| text == "Q — Return to title"));
+        assert!(texts.iter().any(|text| text == pause_default_binds(&GameState::Overworld)));
+        assert!(!texts.iter().any(|text| text == pause_default_binds(&GameState::Dungeon)));
+    }
+
+    fn spawned_pause_texts(game_state: GameState) -> Vec<String> {
+        let mut app = App::new();
+        app.init_resource::<AudioSettings>()
+            .insert_resource(State::new(game_state));
+        app.world_mut().run_system_once(spawn_pause_menu).unwrap();
+        let mut texts = app.world_mut().query::<&Text>();
+        texts.iter(app.world()).map(|text| text.0.clone()).collect()
+    }
+
+    #[test]
+    fn pausing_the_dungeon_shows_the_pause_menu_and_resuming_removes_it() {
+        let mut app = dungeon_app();
+        app.world_mut()
+            .resource_mut::<NextState<DungeonPlayState>>()
+            .set(DungeonPlayState::Paused);
+        app.update();
+
+        assert_eq!(pause_menu_count(&mut app), 1);
+        assert!(app.world().resource::<Time<Virtual>>().is_paused());
+
+        app.world_mut()
+            .resource_mut::<NextState<DungeonPlayState>>()
+            .set(DungeonPlayState::Running);
+        app.update();
+
+        assert_eq!(pause_menu_count(&mut app), 0);
+        assert!(!app.world().resource::<Time<Virtual>>().is_paused());
+    }
+
+    fn dungeon_app() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<GameState>()
+            .add_sub_state::<DungeonPlayState>()
+            .add_sub_state::<OverworldPlayState>()
+            .add_computed_state::<GamePaused>()
+            .init_resource::<AudioSettings>()
+            .init_resource::<crate::core::ProfileDirty>()
+            .init_resource::<crate::input::ActionState>()
+            .init_resource::<crate::ui::inventory_window::InventoryWindowOpen>()
+            .init_resource::<crate::ui::forge_window::ForgeWindowOpen>();
+        add_pause_systems(&mut app);
+        app.world_mut()
+            .resource_mut::<NextState<GameState>>()
+            .set(GameState::Dungeon);
+        app.update();
+        app
+    }
+
+    fn pause_menu_count(app: &mut App) -> usize {
+        let mut menus = app.world_mut().query::<&PauseMenu>();
+        menus.iter(app.world()).count()
     }
 }

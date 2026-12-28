@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use crate::combat::SkillBindings;
-use crate::core::{DungeonPlayState, DungeonUiTeardown, GameState};
+use crate::core::{DungeonPlayState, DungeonUiTeardown, GamePaused, GameState, OverworldPlayState};
 use crate::dungeon::move_enemies;
 use crate::forging::RecipeBook;
 
@@ -49,6 +49,9 @@ use super::title_profiles::{
     handle_title_profile_keyboard_shortcuts, handle_title_profile_rename_clicks,
     sync_title_profile_cards, ProfileRenameState,
 };
+use super::overworld_pause::{
+    leave_overworld_to_title, open_overworld_pause_menu, resume_overworld,
+};
 use super::pause_audio::{handle_pause_audio_input, sync_pause_audio_display};
 use super::profile_picker::{refresh_profile_picker, ProfilePicker};
 use super::skill_bar::{
@@ -64,6 +67,7 @@ pub struct UiPlugin;
 
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
+        add_pause_systems(app);
         app.insert_resource(ProfilePicker::default())
             .init_resource::<ProfileRenameState>()
             .init_resource::<InventoryWindowOpen>()
@@ -181,14 +185,6 @@ impl Plugin for UiPlugin {
                     .run_if(in_state(GameState::Title)),
             )
             .add_systems(
-                OnEnter(DungeonPlayState::Paused),
-                (pause_game_time, spawn_pause_menu),
-            )
-            .add_systems(
-                OnExit(DungeonPlayState::Paused),
-                (resume_game_time, cleanup_pause_menu),
-            )
-            .add_systems(
                 Update,
                 (
                     toggle_inventory_window,
@@ -221,12 +217,6 @@ impl Plugin for UiPlugin {
                 (
                     open_pause_menu.run_if(in_state(DungeonPlayState::Running)),
                     pause_menu_input.run_if(in_state(DungeonPlayState::Paused)),
-                    (
-                        handle_pause_audio_input,
-                        sync_pause_audio_display,
-                    )
-                        .chain()
-                        .run_if(in_state(DungeonPlayState::Paused)),
                     death_menu_input.run_if(in_state(DungeonPlayState::Dead)),
                 )
                     .run_if(in_state(GameState::Dungeon)),
@@ -304,4 +294,25 @@ impl Plugin for UiPlugin {
                     ),
             );
     }
+}
+
+pub(super) fn add_pause_systems(app: &mut App) {
+    app.add_systems(OnEnter(GamePaused), (pause_game_time, spawn_pause_menu))
+        .add_systems(OnExit(GamePaused), (resume_game_time, cleanup_pause_menu))
+        .add_systems(
+            Update,
+            (handle_pause_audio_input, sync_pause_audio_display)
+                .chain()
+                .run_if(in_state(GamePaused)),
+        )
+        .add_systems(
+            Update,
+            (
+                open_overworld_pause_menu.run_if(in_state(OverworldPlayState::Running)),
+                (resume_overworld, leave_overworld_to_title)
+                    .run_if(in_state(OverworldPlayState::Paused)),
+            )
+                .before(toggle_inventory_window)
+                .before(handle_forge_close_input),
+        );
 }
