@@ -1,5 +1,6 @@
 mod camera;
 mod plugin;
+pub(crate) mod sprite_registry;
 mod world_units;
 
 pub use camera::{
