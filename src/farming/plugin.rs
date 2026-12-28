@@ -22,7 +22,7 @@ use super::action_bar_position::{
 };
 use super::crop_glow::show_crop_glow;
 use super::crop_sprites::show_crop_sprites;
-use super::plots::sync_plot_visuals;
+use super::plots::{paint_plot_soil, sync_plot_visuals};
 use super::select_action_bar_slot::{
     cycle_action_bar_slot_from_mouse_wheel, select_action_bar_slot_from_click,
     select_action_bar_slot_from_number_keys,
@@ -79,6 +79,7 @@ impl Plugin for FarmingPlugin {
                     use_homestead_tool,
                     sync_action_bar_slot_contents.in_set(ActionBarSlotContentsSync),
                     sync_plot_visuals,
+                    paint_plot_soil,
                 )
                     .chain()
                     .run_if(in_state(GameState::Overworld))
