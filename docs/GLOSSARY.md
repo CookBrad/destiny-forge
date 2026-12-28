@@ -406,6 +406,7 @@ Code uses these exact words for domain concepts, spelled as shown, with no abbre
 | --- | --- | --- |
 | Sprite set | `sprite_set` | One animation of frames for one action. |
 | Sprite registry | `sprites.ron` | The single registry of sprite sets. |
+| Source scale | `source_scale` | World units per pixel of a painted sprite, 0.125 for art painted at 8 pixels per world unit. |
 | Animation frame | `AnimationFrame`, `animation_frame` | One image in a sprite set. |
 | Canvas | `canvas` | The pixel area an action frame is drawn on. |
 | Facing | `facing` | Direction drawn; right-authored, left by flip. |
