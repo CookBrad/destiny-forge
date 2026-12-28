@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::ui::eat_feedback::FoodEaten;
 
+use super::hero_run::{restore_existing_hero, HeroRunAnimation, HeroRunGlow};
 use super::movement::{OverworldPlayer, OverworldVelocity};
 use super::sprites::OverworldArt;
 
@@ -47,11 +48,26 @@ pub fn play_homestead_eat_cycle(
     real_time: Res<Time<Real>>,
     art: Res<OverworldArt>,
     mut commands: Commands,
-    mut eaters: Query<(Entity, &mut HomesteadEatCycle, &mut Sprite), With<OverworldPlayer>>,
+    mut eaters: Query<
+        (
+            Entity,
+            &mut HomesteadEatCycle,
+            &mut Sprite,
+            Option<&mut HeroRunAnimation>,
+        ),
+        With<OverworldPlayer>,
+    >,
+    mut glows: Query<&mut Visibility, With<HeroRunGlow>>,
 ) {
-    for (player, mut cycle, mut sprite) in &mut eaters {
+    for (player, mut cycle, mut sprite, run) in &mut eaters {
         cycle.elapsed_secs += real_time.delta_secs();
         sprite.rect = None;
+        if let Some(mut animation) = run {
+            restore_existing_hero(&mut sprite, &mut animation);
+            for mut visibility in &mut glows {
+                *visibility = Visibility::Hidden;
+            }
+        }
         if cycle.is_finished() {
             sprite.image = art.player.frame_handle(false, 0);
             commands.entity(player).remove::<HomesteadEatCycle>();
