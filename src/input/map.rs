@@ -62,7 +62,7 @@ fn menu_bindings() -> [(Action, Binding); 9] {
         (Action::Cancel, Binding::Key(KeyCode::Escape)),
         (Action::Confirm, Binding::Key(KeyCode::Enter)),
         (Action::ToggleInventory, Binding::Key(KeyCode::KeyI)),
-        (Action::ReturnToHomestead, Binding::Key(KeyCode::KeyQ)),
+        (Action::LeaveToPreviousScreen, Binding::Key(KeyCode::KeyQ)),
         (Action::EraseCharacter, Binding::Key(KeyCode::Backspace)),
         (
             Action::EquipFirstStashedWeapon,

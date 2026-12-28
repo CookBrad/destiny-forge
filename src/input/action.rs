@@ -10,7 +10,7 @@ pub enum Action {
     Confirm,
     ToggleInventory,
     Craft,
-    ReturnToHomestead,
+    LeaveToPreviousScreen,
     EraseCharacter,
     EquipFirstStashedWeapon,
     EquipLastStashedWeapon,
