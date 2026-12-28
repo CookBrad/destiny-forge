@@ -14,8 +14,6 @@ pub const PLAYER_ANIM_FRAMES: usize = 4;
 pub const PLAYER_EAT_FRAMES: usize = 4;
 
 pub const FORGE_FURNACE_HEIGHT: f32 = 80.0;
-pub const FORGE_WORKBENCH_HEIGHT: f32 = 160.0;
-pub const FORGE_ANVIL_HEIGHT: f32 = 80.0;
 
 #[derive(Clone)]
 pub struct HomesteadPlayerFrames {
