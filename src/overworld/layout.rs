@@ -4,9 +4,9 @@ use crate::exploration::{
     build_map_border, spawn_grid_overlay, tile_checker_shade, tile_rect, tint_shade, zone_at,
     GridOverlayExtent, GridOverlayStyle, ZoneRect,
 };
-use crate::graphics::{center_on_surface, world_transform, TILE};
+use crate::graphics::{world_transform, TILE};
 
-use super::sprites::{FORGE_ANVIL_HEIGHT, FORGE_FURNACE_HEIGHT, FORGE_WORKBENCH_HEIGHT};
+use super::sprites::FORGE_FURNACE_HEIGHT;
 
 use super::sprites::OverworldArt;
 
@@ -247,37 +247,44 @@ fn spawn_forge(commands: &mut Commands, art: &OverworldArt, footprint: Rect) {
 
     commands.spawn((
         Sprite {
-            image: art.forge_workbench.clone(),
-            color: Color::WHITE,
+            anchor: bevy::sprite::Anchor::BottomCenter,
             ..default()
         },
         world_transform(
-            Vec2::new(
-                footprint.min.x + TILE * 3.0,
-                center_on_surface(floor_surface, FORGE_WORKBENCH_HEIGHT),
-            ),
+            Vec2::new(footprint.min.x + TILE * 3.0, floor_surface),
             2.1,
         ),
+        super::forge_station::ForgeWorkbenchSprite,
         ForgeEntity,
         OverworldEntity,
     ));
 
-    commands.spawn((
-        Sprite {
-            image: art.forge_anvil.clone(),
-            color: Color::WHITE,
-            ..default()
-        },
-        world_transform(
-            Vec2::new(
-                footprint.max.x - TILE * 3.0,
-                center_on_surface(floor_surface, FORGE_ANVIL_HEIGHT),
+    commands
+        .spawn((
+            Sprite {
+                anchor: bevy::sprite::Anchor::BottomCenter,
+                ..default()
+            },
+            world_transform(
+                Vec2::new(footprint.max.x - TILE * 3.0, floor_surface),
+                2.1,
             ),
-            2.1,
-        ),
-        ForgeEntity,
-        OverworldEntity,
-    ));
+            super::forge_station::ForgeAnvilSprite,
+            ForgeEntity,
+            OverworldEntity,
+        ))
+        .with_children(|anvil| {
+            anvil.spawn((
+                Sprite {
+                    anchor: bevy::sprite::Anchor::BottomCenter,
+                    ..default()
+                },
+                Transform::from_translation(Vec3::new(0.0, 0.0, 0.05)),
+                super::forge_station::ForgeAnvilGlow,
+                ForgeEntity,
+                OverworldEntity,
+            ));
+        });
 
     spawn_native_roof_row(
         commands,
