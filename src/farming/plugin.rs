@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::core::GameState;
+use crate::overworld::camera::FollowExplorationCamera;
 use crate::overworld::setup::{cleanup_overworld, setup_overworld};
 use crate::ui::forge_window::forge_closed;
 use crate::ui::inventory_window::{inventory_closed, inventory_window_open};
@@ -116,7 +117,7 @@ impl Plugin for FarmingPlugin {
             .add_systems(
                 Update,
                 move_action_bar_away_from_player_near_bottom
-                    .after(crate::overworld::camera::follow_exploration_camera)
+                    .after(FollowExplorationCamera)
                     .run_if(in_state(GameState::Overworld)),
             );
     }
