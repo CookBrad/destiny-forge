@@ -834,5 +834,17 @@
             cell: (192, 128),
             frames: ["homestead/props/prop_workbench.png"],
         ),
+        (
+            set_id: "hero_run",
+            source_scale: 0.125,
+            cell: (192, 224),
+            frames: ["player/hero/hero_run.png"],
+        ),
+        (
+            set_id: "hero_run_glow",
+            source_scale: 0.125,
+            cell: (192, 224),
+            frames: ["player/hero/hero_run_glow.png"],
+        ),
     ],
 )

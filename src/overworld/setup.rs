@@ -69,7 +69,11 @@ fn spawn_overworld_player(commands: &mut Commands, art: &OverworldArt, entry: Ov
         OverworldPlayer,
         super::movement::OverworldVelocity::default(),
         PlayerFacing::default(),
-    ));
+        super::hero_run::HeroRunAnimation::default(),
+    ))
+    .with_children(|player| {
+        player.spawn(super::hero_run::hero_run_glow_bundle());
+    });
 }
 
 pub fn cleanup_overworld(
