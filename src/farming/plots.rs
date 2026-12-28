@@ -4,7 +4,8 @@ use crate::graphics::{world_transform, TILE};
 use crate::overworld::layout::{tile_center, OverworldEntity};
 use crate::overworld::sprites::OverworldArt;
 
-use crate::core::SavedCropPlot;
+use crate::core::{SavedCropPlot, Season};
+use crate::graphics::painted_sprites::PaintedSprites;
 
 use super::crops::{advance_plot_day, CropKind, PlotStage};
 use super::persist::restored_stage;
@@ -74,14 +75,9 @@ fn spawn_one_plot(
     center: Vec2,
     stage: PlotStage,
 ) {
-    let soil = soil_visual(stage);
     commands
         .spawn((
-            Sprite {
-                image: art.soil.clone(),
-                color: soil.color,
-                ..default()
-            },
+            Sprite::default(),
             world_transform(center, 1.15),
             CropPlot {
                 tile_x: tx,
@@ -161,23 +157,6 @@ struct LayerVisual {
     sprite_kind: PlantSpriteKind,
 }
 
-fn soil_layer(color: Color) -> LayerVisual {
-    LayerVisual {
-        color,
-        offset_y: 0.0,
-        visible: true,
-        sprite_kind: PlantSpriteKind::None,
-    }
-}
-
-fn soil_visual(stage: PlotStage) -> LayerVisual {
-    match stage {
-        PlotStage::Soil => soil_layer(Color::srgb(0.42, 0.32, 0.2)),
-        PlotStage::Tilled => soil_layer(Color::srgb(0.22, 0.14, 0.08)),
-        PlotStage::Growing { .. } | PlotStage::Ready { .. } => soil_layer(Color::WHITE),
-    }
-}
-
 fn watered_stage(stage: PlotStage) -> bool {
     matches!(stage, PlotStage::Growing { watered: true, .. })
 }
@@ -246,7 +225,7 @@ fn ready_plant_visual(crop: CropKind) -> LayerVisual {
 pub(crate) type ChangedPlotSoils<'w, 's> = Query<
     'w,
     's,
-    (&'static CropPlot, &'static Children, &'static mut Sprite),
+    (&'static CropPlot, &'static Children),
     (With<CropSoilSprite>, Changed<CropPlot>),
 >;
 
@@ -278,14 +257,11 @@ pub(crate) type PlotWaterLayers<'w, 's> = Query<
 
 pub fn sync_plot_visuals(
     art: Res<OverworldArt>,
-    mut plots: ChangedPlotSoils,
+    plots: ChangedPlotSoils,
     mut plants: PlotPlantLayers,
     mut waters: PlotWaterLayers,
 ) {
-    for (plot, children, mut soil_sprite) in &mut plots {
-        let soil = soil_visual(plot.stage);
-        soil_sprite.color = soil.color;
-
+    for (plot, children) in &plots {
         let plant = plant_visual(plot.stage);
         let show_water = watered_stage(plot.stage);
         let plant_image = art.grass.clone();
@@ -318,9 +294,57 @@ pub fn sync_plot_visuals(
     }
 }
 
+pub(crate) fn paint_plot_soil(
+    painted: Option<Res<PaintedSprites>>,
+    season: Option<Res<Season>>,
+    mut plots: Query<(Ref<CropPlot>, &mut Sprite), With<CropSoilSprite>>,
+) {
+    let (Some(painted), Some(season)) = (painted, season) else {
+        return;
+    };
+    for (plot, mut sprite) in &mut plots {
+        if !season.is_changed() && !plot.is_changed() {
+            continue;
+        }
+        let (set_id, variant) = plot_soil_painting(&plot, *season);
+        painted.paint_sprite(&mut sprite, &set_id, variant);
+    }
+}
+
+fn plot_soil_painting(plot: &CropPlot, season: Season) -> (String, usize) {
+    let season_name = season_tile_name(season);
+    match plot.stage {
+        PlotStage::Soil => (
+            format!("tile_grass_{season_name}"),
+            plot_grass_variant(plot.tile_x, plot.tile_y),
+        ),
+        PlotStage::Growing { watered: true, .. } => {
+            (format!("tile_tilled_watered_{season_name}"), 0)
+        }
+        PlotStage::Tilled | PlotStage::Growing { .. } | PlotStage::Ready { .. } => {
+            (format!("tile_tilled_dry_{season_name}"), 0)
+        }
+    }
+}
+
+fn season_tile_name(season: Season) -> &'static str {
+    match season {
+        Season::Spring => "spring",
+        Season::Summer => "summer",
+        Season::Fall => "autumn",
+        Season::Winter => "winter",
+    }
+}
+
+fn plot_grass_variant(tile_x: u32, tile_y: u32) -> usize {
+    (tile_x.wrapping_mul(7) + tile_y.wrapping_mul(11)) as usize
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::graphics::painted_sprites::load_painted_sprites;
+    use crate::graphics::sprite_registry::{register_sprite_registry, SpriteRegistry};
 
     #[test]
     fn each_stage_has_distinct_plant_visibility() {
@@ -370,10 +394,188 @@ mod tests {
     }
 
     #[test]
-    fn tilled_soil_darker_than_untilled() {
-        let soil = soil_visual(PlotStage::Soil);
-        let tilled = soil_visual(PlotStage::Tilled);
-        assert!(tilled.color.to_srgba().red < soil.color.to_srgba().red);
+    fn unhoed_soil_shows_the_seasonal_grass_painting_without_a_tint() {
+        let mut app = painted_plot_app(Season::Spring);
+        let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Soil);
+        app.update();
+        assert_eq!(plot_image_path(&app, plot), "homestead/tiles/tile_grass_spring_c.png");
+        let sprite = app.world().get::<Sprite>(plot).unwrap();
+        assert_eq!(sprite.color, Color::WHITE);
+        assert_eq!(sprite.custom_size, Some(Vec2::splat(TILE)));
+    }
+
+    fn painted_plot_app(season: Season) -> App {
+        let mut app = App::new();
+        register_sprite_registry(&mut app);
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .insert_resource(season)
+            .add_systems(Startup, load_painted_sprites)
+            .add_systems(Update, paint_plot_soil);
+        app
+    }
+
+    fn spawn_plot_soil(app: &mut App, tile_x: u32, tile_y: u32, stage: PlotStage) -> Entity {
+        app.world_mut()
+            .spawn((
+                Sprite::default(),
+                CropPlot {
+                    tile_x,
+                    tile_y,
+                    stage,
+                },
+                CropSoilSprite,
+            ))
+            .id()
+    }
+
+    fn plot_image_path(app: &App, plot: Entity) -> String {
+        let image = app.world().get::<Sprite>(plot).unwrap().image.clone();
+        app.world()
+            .resource::<AssetServer>()
+            .get_path(image.id())
+            .unwrap()
+            .to_string()
+    }
+
+    #[test]
+    fn neighboring_unhoed_plots_alternate_between_grass_paintings() {
+        let mut app = painted_plot_app(Season::Summer);
+        let first = spawn_plot_soil(&mut app, 4, 2, PlotStage::Soil);
+        let second = spawn_plot_soil(&mut app, 5, 2, PlotStage::Soil);
+        app.update();
+        assert_eq!(plot_image_path(&app, first), "homestead/tiles/tile_grass_summer_c.png");
+        assert_eq!(plot_image_path(&app, second), "homestead/tiles/tile_grass_summer_a.png");
+    }
+
+    #[test]
+    fn tilled_plots_show_the_dry_tilled_painting() {
+        let mut app = painted_plot_app(Season::Fall);
+        let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Tilled);
+        app.update();
+        assert_eq!(plot_image_path(&app, plot), "homestead/tiles/tile_tilled_dry_autumn.png");
+    }
+
+    #[test]
+    fn growing_plots_show_dry_or_watered_tilled_paintings() {
+        let mut app = painted_plot_app(Season::Winter);
+        let dry = spawn_plot_soil(
+            &mut app,
+            4,
+            2,
+            PlotStage::Growing {
+                crop: CropKind::Turnip,
+                days: 1,
+                watered: false,
+            },
+        );
+        let watered = spawn_plot_soil(
+            &mut app,
+            5,
+            2,
+            PlotStage::Growing {
+                crop: CropKind::Potato,
+                days: 1,
+                watered: true,
+            },
+        );
+        app.update();
+        assert_eq!(plot_image_path(&app, dry), "homestead/tiles/tile_tilled_dry_winter.png");
+        assert_eq!(
+            plot_image_path(&app, watered),
+            "homestead/tiles/tile_tilled_watered_winter.png"
+        );
+    }
+
+    #[test]
+    fn ready_plots_show_the_dry_tilled_painting() {
+        let mut app = painted_plot_app(Season::Spring);
+        let plot = spawn_plot_soil(
+            &mut app,
+            4,
+            2,
+            PlotStage::Ready {
+                crop: CropKind::Turnip,
+            },
+        );
+        app.update();
+        assert_eq!(plot_image_path(&app, plot), "homestead/tiles/tile_tilled_dry_spring.png");
+    }
+
+    #[test]
+    fn watering_a_growing_plot_swaps_it_to_the_watered_painting() {
+        let mut app = painted_plot_app(Season::Summer);
+        let plot = spawn_plot_soil(
+            &mut app,
+            4,
+            2,
+            PlotStage::Growing {
+                crop: CropKind::Turnip,
+                days: 0,
+                watered: false,
+            },
+        );
+        app.update();
+        assert_eq!(plot_image_path(&app, plot), "homestead/tiles/tile_tilled_dry_summer.png");
+        app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage = PlotStage::Growing {
+            crop: CropKind::Turnip,
+            days: 0,
+            watered: true,
+        };
+        app.update();
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_tilled_watered_summer.png"
+        );
+    }
+
+    #[test]
+    fn a_season_change_repaints_plots_painted_in_an_earlier_season() {
+        let mut app = painted_plot_app(Season::Spring);
+        let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Tilled);
+        app.update();
+        app.update();
+        *app.world_mut().resource_mut::<Season>() = Season::Winter;
+        app.update();
+        assert_eq!(plot_image_path(&app, plot), "homestead/tiles/tile_tilled_dry_winter.png");
+    }
+
+    #[test]
+    fn plots_keep_their_spawned_sprite_without_the_painted_sprites() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .insert_resource(Season::Spring)
+            .add_systems(Update, paint_plot_soil);
+        let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Soil);
+        app.update();
+        assert_eq!(app.world().get::<Sprite>(plot).unwrap().image, Handle::default());
+    }
+
+    #[test]
+    fn every_season_has_shipped_grass_and_tilled_plot_paintings() {
+        let app = painted_plot_app(Season::Spring);
+        let registry = app.world().resource::<SpriteRegistry>();
+        for season in [Season::Spring, Season::Summer, Season::Fall, Season::Winter] {
+            let season_name = season_tile_name(season);
+            for set_id in [
+                format!("tile_grass_{season_name}"),
+                format!("tile_tilled_dry_{season_name}"),
+                format!("tile_tilled_watered_{season_name}"),
+            ] {
+                let set = registry
+                    .sets
+                    .iter()
+                    .find(|set| set.set_id == set_id)
+                    .unwrap();
+                assert_eq!(set.source_scale, 0.125);
+                assert_eq!(set.cell, [256, 256]);
+                for frame in &set.frames {
+                    let image = image::open(format!("assets/{frame}")).unwrap();
+                    assert_eq!([image.width(), image.height()], set.cell);
+                }
+            }
+        }
     }
 
     #[test]
@@ -382,7 +584,7 @@ mod tests {
         let (plot, plant, water) = spawn_watered_growing_turnip(&mut app);
         app.update();
 
-        let soil_color = app.world().get::<Sprite>(plot).unwrap().color;
+        let soil_image = app.world().get::<Sprite>(plot).unwrap().image.clone();
         let plant_sprite = app.world().get::<Sprite>(plant).unwrap();
         let plant_image = plant_sprite.image.clone();
         let plant_color = plant_sprite.color;
@@ -392,7 +594,7 @@ mod tests {
         let water_visibility = *app.world().get::<Visibility>(water).unwrap();
         let grass = app.world().resource::<OverworldArt>().grass.clone();
 
-        assert_eq!(soil_color, Color::WHITE);
+        assert_eq!(soil_image, Handle::default());
         assert_eq!(plant_image, grass);
         assert_eq!(plant_color, Color::srgb(0.85, 0.7, 0.95));
         assert_eq!(plant_offset_y, -TILE * 0.02);
@@ -419,7 +621,6 @@ mod tests {
     }
 
     fn spawn_watered_growing_turnip(app: &mut App) -> (Entity, Entity, Entity) {
-        let soil = app.world().resource::<OverworldArt>().soil.clone();
         let grass = app.world().resource::<OverworldArt>().grass.clone();
         let path = app.world().resource::<OverworldArt>().path.clone();
         let mut plant = Entity::PLACEHOLDER;
@@ -427,10 +628,7 @@ mod tests {
         let plot = app
             .world_mut()
             .spawn((
-                Sprite {
-                    image: soil,
-                    ..default()
-                },
+                Sprite::default(),
                 CropPlot {
                     tile_x: 4,
                     tile_y: 2,
