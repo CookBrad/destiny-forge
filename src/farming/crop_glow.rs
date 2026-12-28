@@ -83,15 +83,9 @@ fn advance_pulse(
 fn glow_pose(stage: PlotStage) -> Option<(CropKind, &'static str, bool)> {
     match stage {
         PlotStage::Soil | PlotStage::Tilled => None,
-        PlotStage::Growing {
-            crop,
-            days,
-            watered,
-        } => Some((
-            crop,
-            growth_stage_name(days, watered, crop.days_to_mature()),
-            false,
-        )),
+        PlotStage::Growing { crop, days, .. } => {
+            Some((crop, growth_stage_name(days, crop.days_to_mature()), false))
+        }
         PlotStage::Ready { crop } => Some((crop, "ready_pulse", true)),
     }
 }
@@ -166,7 +160,7 @@ mod tests {
             .clone();
         assert_eq!(
             sprite_path(&app, &image),
-            "homestead/crops/crop_turnip_sprout_glow.png"
+            "homestead/crops/crop_turnip_seed_glow.png"
         );
         assert_eq!(
             app.world().entity(glow).get::<Visibility>().copied(),
@@ -238,42 +232,59 @@ mod tests {
     }
 
     #[test]
-    fn the_glow_follows_every_growth_stage_of_the_crop_sprite() {
+    fn the_glow_follows_overnight_growth_and_stays_put_when_watered() {
         for crop in [CropKind::Turnip, CropKind::Potato] {
             let mut app = glow_app(Season::Spring);
             let (soil, _, glow) = spawn_plot(&mut app, plant_plot(PlotStage::Tilled, crop).0);
             let mut stage = plant_plot(PlotStage::Tilled, crop).0;
             let mut glowed = Vec::new();
-            while let PlotStage::Growing { days, watered, .. } = stage {
-                app.world_mut().get_mut::<CropPlot>(soil).unwrap().stage = stage;
-                app.update();
-                let image = app
-                    .world()
-                    .entity(glow)
-                    .get::<Sprite>()
-                    .unwrap()
-                    .image
-                    .clone();
-                let path = sprite_path(&app, &image);
-                let stage_name = growth_stage_name(days, watered, crop.days_to_mature());
-                assert!(path.ends_with(&format!("_{stage_name}_glow.png")), "{path}");
-                glowed.push(path);
-                stage = if watered {
-                    advance_plot_day(stage)
-                } else {
-                    water_plot(stage).0
-                };
+            while let PlotStage::Growing { days, .. } = stage {
+                let dry_path = glow_path_for_stage(&mut app, soil, glow, stage);
+                stage = water_plot(stage).0;
+                let watered_path = glow_path_for_stage(&mut app, soil, glow, stage);
+                assert_eq!(watered_path, dry_path);
+                let stage_name = growth_stage_name(days, crop.days_to_mature());
+                assert!(
+                    dry_path.ends_with(&format!("_{stage_name}_glow.png")),
+                    "{dry_path}"
+                );
+                glowed.push(dry_path);
+                stage = advance_plot_day(stage);
             }
             let crop_name = if crop == CropKind::Turnip {
                 "turnip"
             } else {
                 "potato"
             };
-            for stage_name in ["seed", "sprout", "growing", "mature"] {
-                let path = format!("homestead/crops/crop_{crop_name}_{stage_name}_glow.png");
-                assert!(glowed.contains(&path), "{path} is never shown");
-            }
+            let expected: &[&str] = if crop == CropKind::Turnip {
+                &["seed", "sprout"]
+            } else {
+                &["seed", "sprout", "growing"]
+            };
+            let expected_paths: Vec<String> = expected
+                .iter()
+                .map(|stage_name| format!("homestead/crops/crop_{crop_name}_{stage_name}_glow.png"))
+                .collect();
+            assert_eq!(glowed, expected_paths);
         }
+    }
+
+    fn glow_path_for_stage(
+        app: &mut App,
+        soil: Entity,
+        glow: Entity,
+        stage: PlotStage,
+    ) -> String {
+        app.world_mut().get_mut::<CropPlot>(soil).unwrap().stage = stage;
+        app.update();
+        let image = app
+            .world()
+            .entity(glow)
+            .get::<Sprite>()
+            .unwrap()
+            .image
+            .clone();
+        sprite_path(app, &image)
     }
 
     #[test]

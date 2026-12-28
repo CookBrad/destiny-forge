@@ -348,6 +348,82 @@ mod tests {
         (save_root, app)
     }
 
+    #[test]
+    fn watering_targets_the_faced_plot_and_its_drawn_sprite_matches_its_grid_cell() {
+        let (_save_root, mut app) =
+            homestead_tool_app(InventoryWindowOpen(false), ForgeWindowOpen(false));
+        crate::graphics::sprite_registry::register_sprite_registry(&mut app);
+        app.add_plugins(AssetPlugin::default())
+            .init_asset::<Image>()
+            .insert_resource(crate::core::Season::Spring)
+            .insert_resource(EquippedTool(HomesteadTool::WateringCan))
+            .add_systems(Startup, crate::graphics::painted_sprites::load_painted_sprites)
+            .add_systems(
+                Update,
+                super::super::plots::paint_plot_soil.after(use_homestead_tool),
+            );
+        let existing: Vec<Entity> = app
+            .world_mut()
+            .query_filtered::<Entity, With<CropPlot>>()
+            .iter(app.world())
+            .collect();
+        for entity in existing {
+            app.world_mut().despawn(entity);
+        }
+
+        let target_x = SOIL_TILE_X;
+        let target_y = SOIL_TILE_Y - 1;
+        let dry_turnip = PlotStage::Growing {
+            crop: super::super::crops::CropKind::Turnip,
+            days: 0,
+            watered: false,
+        };
+        let standing = spawn_drawable_plot(&mut app, SOIL_TILE_X, SOIL_TILE_Y, dry_turnip);
+        let faced = spawn_drawable_plot(&mut app, target_x, target_y, dry_turnip);
+
+        app.update();
+
+        assert_eq!(
+            app.world().get::<CropPlot>(standing).unwrap().stage,
+            dry_turnip
+        );
+        assert_eq!(
+            app.world().get::<CropPlot>(faced).unwrap().stage,
+            PlotStage::Growing {
+                crop: super::super::crops::CropKind::Turnip,
+                days: 0,
+                watered: true,
+            }
+        );
+        let transform = app.world().get::<Transform>(faced).unwrap();
+        let sprite = app.world().get::<Sprite>(faced).unwrap();
+        assert_eq!(
+            transform.translation.truncate(),
+            crate::overworld::layout::tile_center(target_x, target_y)
+        );
+        assert_eq!(sprite.custom_size, Some(Vec2::splat(TILE)));
+        assert_ne!(
+            sprite.color,
+            app.world().get::<Sprite>(standing).unwrap().color
+        );
+    }
+
+    fn spawn_drawable_plot(app: &mut App, tile_x: u32, tile_y: u32, stage: PlotStage) -> Entity {
+        let center = crate::overworld::layout::tile_center(tile_x, tile_y);
+        app.world_mut()
+            .spawn((
+                Sprite::default(),
+                crate::graphics::world_transform(center, 1.15),
+                CropPlot {
+                    tile_x,
+                    tile_y,
+                    stage,
+                },
+                super::super::plots::CropSoilSprite,
+            ))
+            .id()
+    }
+
     fn plot_stage(app: &mut App) -> PlotStage {
         let mut plots = app.world_mut().query::<&CropPlot>();
         plots.single(app.world()).stage
