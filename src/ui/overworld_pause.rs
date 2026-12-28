@@ -154,6 +154,7 @@ mod tests {
             .add_computed_state::<GamePaused>()
             .init_resource::<InventoryWindowOpen>()
             .init_resource::<InventorySelectedSlot>()
+            .init_resource::<crate::ui::inventory_art::InventoryUiArt>()
             .init_resource::<ForgeWindowOpen>()
             .init_resource::<ForgeSelectedRecipe>()
             .init_resource::<Inventory>()

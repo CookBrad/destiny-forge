@@ -71,6 +71,7 @@ impl Plugin for UiPlugin {
         app.insert_resource(ProfilePicker::default())
             .init_resource::<ProfileRenameState>()
             .init_resource::<InventoryWindowOpen>()
+            .init_resource::<super::inventory_art::InventoryUiArt>()
             .init_resource::<InventorySelectedSlot>()
             .init_resource::<ForgeWindowOpen>()
             .init_resource::<ForgeSelectedRecipe>()
@@ -81,7 +82,7 @@ impl Plugin for UiPlugin {
             .init_resource::<SkillBarDrag>()
             .add_event::<FoodEaten>()
             .add_event::<crate::forging::ItemForged>()
-            .add_systems(Startup, (setup_health_bar_assets, setup_skill_icon_assets))
+            .add_systems(Startup, (setup_health_bar_assets, setup_skill_icon_assets, super::inventory_art::load_inventory_ui_art))
             .add_systems(
                 OnEnter(GameState::Title),
                 (

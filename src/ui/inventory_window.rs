@@ -1,11 +1,14 @@
 use bevy::ecs::system::SystemParam;
 use bevy::hierarchy::ChildBuilder;
 use bevy::prelude::*;
+use bevy::ui::widget::ImageNode;
 
 use crate::core::{DungeonPlayState, GameState, OverworldPlayState};
 use crate::input::{Action, ActionState};
 use crate::items::{Inventory, MaterialId, INVENTORY_SLOT_COUNT};
 use crate::player::{Loadout, Wallet};
+
+use super::inventory_art::{panel_image, slot_image, stretched_image, InventoryUiArt};
 
 use super::eat_feedback::FoodEaten;
 use super::loadout_strip::{spawn_loadout_strip, LoadoutSwapAccess};
@@ -13,17 +16,12 @@ use super::loadout_strip::{spawn_loadout_strip, LoadoutSwapAccess};
 const GRID_COLUMNS: usize = 8;
 const SLOT_SIZE: f32 = 52.0;
 const SLOT_GAP: f32 = 3.0;
-const PANEL_PADDING: f32 = 10.0;
+const PANEL_PADDING: f32 = 26.0;
+const PANEL_WIDTH: f32 = 497.0;
+const PANEL_HEIGHT: f32 = 510.0;
+const PANEL_TOP_PADDING: f32 = 30.0;
 const PANEL_SCREEN_MARGIN: f32 = 20.0;
 
-const FRAME_BG: Color = Color::srgb(0.14, 0.09, 0.06);
-const FRAME_BORDER: Color = Color::srgb(0.55, 0.4, 0.16);
-const HEADER_BG: Color = Color::srgb(0.1, 0.06, 0.04);
-const SLOT_BG: Color = Color::srgb(0.08, 0.05, 0.04);
-const SLOT_BORDER: Color = Color::srgb(0.24, 0.17, 0.11);
-const SLOT_SELECTED: Color = Color::srgb(0.95, 0.48, 0.1);
-const CLOSE_BUTTON: Color = Color::srgb(0.72, 0.14, 0.1);
-const FOOTER_BG: Color = Color::srgb(0.09, 0.06, 0.04);
 const ITEM_NAME_TEXT_COLOR: Color = Color::srgb(0.94, 0.9, 0.82);
 const ITEM_DESCRIPTION_TEXT_COLOR: Color = Color::srgb(0.72, 0.7, 0.66);
 const ITEM_BUFF_TEXT_COLOR: Color = Color::srgb(0.95, 0.72, 0.36);
@@ -98,9 +96,9 @@ pub fn spawn_inventory_window(
     access: LoadoutSwapAccess,
     selected_slot_index: usize,
     wallet: &Wallet,
+    art: &InventoryUiArt,
 ) {
     let grid_width = GRID_COLUMNS as f32 * SLOT_SIZE + (GRID_COLUMNS as f32 - 1.0) * SLOT_GAP;
-    let panel_width = grid_width + PANEL_PADDING * 2.0;
 
     commands
         .spawn((
@@ -120,27 +118,29 @@ pub fn spawn_inventory_window(
                 .spawn((
                     Node {
                         flex_direction: FlexDirection::Column,
-                        width: Val::Px(panel_width + 8.0),
-                        border: UiRect::all(Val::Px(3.0)),
+                        width: Val::Px(PANEL_WIDTH),
+                        height: Val::Px(PANEL_HEIGHT),
                         ..default()
                     },
-                    BackgroundColor(FRAME_BORDER),
+                    panel_image(art),
                 ))
                 .with_children(|frame| {
                     frame
-                        .spawn((
-                            Node {
-                                flex_direction: FlexDirection::Column,
-                                width: Val::Px(panel_width),
-                                border: UiRect::all(Val::Px(2.0)),
-                                ..default()
-                            },
-                            BackgroundColor(FRAME_BG),
-                            BorderColor(Color::srgb(0.32, 0.22, 0.12)),
-                        ))
+                        .spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            width: Val::Percent(100.0),
+                            height: Val::Percent(100.0),
+                            padding: UiRect::new(
+                                Val::Px(PANEL_PADDING),
+                                Val::Px(PANEL_PADDING),
+                                Val::Px(PANEL_TOP_PADDING),
+                                Val::Px(PANEL_PADDING),
+                            ),
+                            ..default()
+                        })
                         .with_children(|panel| {
-                            spawn_header(panel);
-                            spawn_slot_grid(panel, inventory, grid_width, selected_slot_index);
+                            spawn_header(panel, art);
+                            spawn_slot_grid(panel, inventory, grid_width, selected_slot_index, art);
                             spawn_selected_item_description(
                                 panel,
                                 inventory,
@@ -155,7 +155,7 @@ pub fn spawn_inventory_window(
         });
 }
 
-fn spawn_header(parent: &mut ChildBuilder<'_>) {
+fn spawn_header(parent: &mut ChildBuilder<'_>, art: &InventoryUiArt) {
     parent
         .spawn((
             Node {
@@ -165,11 +165,9 @@ fn spawn_header(parent: &mut ChildBuilder<'_>) {
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
                 padding: UiRect::horizontal(Val::Px(8.0)),
-                border: UiRect::bottom(Val::Px(2.0)),
                 ..default()
             },
-            BackgroundColor(HEADER_BG),
-            BorderColor(Color::srgb(0.28, 0.18, 0.1)),
+            BackgroundColor(Color::NONE),
         ))
         .with_children(|header| {
             header
@@ -197,7 +195,7 @@ fn spawn_header(parent: &mut ChildBuilder<'_>) {
                 });
 
             header.spawn((
-                Text::new("Backpack"),
+                Text::new("Inventory"),
                 TextFont {
                     font_size: 20.0,
                     ..default()
@@ -205,31 +203,16 @@ fn spawn_header(parent: &mut ChildBuilder<'_>) {
                 TextColor(Color::srgb(0.94, 0.9, 0.82)),
             ));
 
-            header
-                .spawn((
-                    Button,
-                    InventoryCloseButton,
-                    Node {
-                        width: Val::Px(22.0),
-                        height: Val::Px(22.0),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        border: UiRect::all(Val::Px(1.0)),
-                        ..default()
-                    },
-                    BackgroundColor(CLOSE_BUTTON),
-                    BorderColor(Color::srgb(0.42, 0.08, 0.06)),
-                ))
-                .with_children(|close| {
-                    close.spawn((
-                        Text::new("X"),
-                        TextFont {
-                            font_size: 14.0,
-                            ..default()
-                        },
-                        TextColor(Color::srgb(0.98, 0.95, 0.92)),
-                    ));
-                });
+            header.spawn((
+                Button,
+                InventoryCloseButton,
+                stretched_image(&art.close_button),
+                Node {
+                    width: Val::Px(24.0),
+                    height: Val::Px(24.0),
+                    ..default()
+                },
+            ));
         });
 }
 
@@ -238,6 +221,7 @@ fn spawn_slot_grid(
     inventory: &Inventory,
     grid_width: f32,
     selected_slot_index: usize,
+    art: &InventoryUiArt,
 ) {
     parent
         .spawn(Node {
@@ -250,7 +234,7 @@ fn spawn_slot_grid(
         })
         .with_children(|grid| {
             for index in 0..INVENTORY_SLOT_COUNT {
-                spawn_slot(grid, inventory, index, selected_slot_index);
+                spawn_slot(grid, inventory, index, selected_slot_index, art);
             }
         });
 }
@@ -260,24 +244,22 @@ fn spawn_slot(
     inventory: &Inventory,
     index: usize,
     selected_slot_index: usize,
+    art: &InventoryUiArt,
 ) {
     let (icon_color, icon_label, stack) = slot_visuals(inventory, index);
-    let (border_width, border_color) = slot_border(index, selected_slot_index);
 
     parent
         .spawn((
             Button,
             InventorySlot { index },
+            stretched_image(&slot_image(art, index == selected_slot_index)),
             Node {
                 width: Val::Px(SLOT_SIZE),
                 height: Val::Px(SLOT_SIZE),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                border: UiRect::all(Val::Px(border_width)),
                 ..default()
             },
-            BackgroundColor(SLOT_BG),
-            BorderColor(border_color),
         ))
         .with_children(|slot| {
             slot.spawn((
@@ -326,14 +308,6 @@ fn spawn_slot(
                 ));
             });
         });
-}
-
-fn slot_border(index: usize, selected_slot_index: usize) -> (f32, Color) {
-    if index == selected_slot_index {
-        (2.0, SLOT_SELECTED)
-    } else {
-        (1.0, SLOT_BORDER)
-    }
 }
 
 fn spawn_selected_item_description(
@@ -528,8 +502,7 @@ fn spawn_currency_footer(parent: &mut ChildBuilder<'_>, wallet: &Wallet) {
                 border: UiRect::top(Val::Px(2.0)),
                 ..default()
             },
-            BackgroundColor(FOOTER_BG),
-            BorderColor(Color::srgb(0.28, 0.18, 0.1)),
+            BackgroundColor(Color::NONE),
         ))
         .with_children(|footer| {
             spawn_coin_display(footer, Color::srgb(0.92, 0.76, 0.18), "$", &wallet.gold.to_string(), InventoryGoldAmount);
@@ -583,6 +556,7 @@ pub(crate) struct InventoryWindowToggle<'w, 's> {
     wallet: Res<'w, Wallet>,
     selected: Res<'w, InventorySelectedSlot>,
     windows: Query<'w, 's, Entity, With<InventoryWindow>>,
+    art: Res<'w, InventoryUiArt>,
     game: Res<'w, State<GameState>>,
     dungeon: Option<Res<'w, State<DungeonPlayState>>>,
     overworld: Option<Res<'w, State<OverworldPlayState>>>,
@@ -602,6 +576,7 @@ pub fn toggle_inventory_window(
         wallet,
         selected,
         windows,
+        art,
         game,
         dungeon,
         overworld,
@@ -637,6 +612,7 @@ pub fn toggle_inventory_window(
             LoadoutSwapAccess::from_game_state(game.get()),
             selected.0,
             &wallet,
+            &art,
         );
         time.pause();
     }
@@ -651,6 +627,7 @@ pub(crate) struct InventoryRebuildInputs<'w, 's> {
     selected: Res<'w, InventorySelectedSlot>,
     game: Res<'w, State<GameState>>,
     windows: Query<'w, 's, Entity, With<InventoryWindow>>,
+    art: Res<'w, InventoryUiArt>,
 }
 
 pub fn rebuild_inventory_on_loadout_change(mut commands: Commands, inputs: InventoryRebuildInputs) {
@@ -661,7 +638,7 @@ pub fn rebuild_inventory_on_loadout_change(mut commands: Commands, inputs: Inven
     for entity in &inputs.windows {
         commands.entity(entity).try_despawn_recursive();
     }
-    spawn_inventory_window(&mut commands, &inputs.inventory, &inputs.loadout, LoadoutSwapAccess::from_game_state(inputs.game.get()), inputs.selected.0, &inputs.wallet);
+    spawn_inventory_window(&mut commands, &inputs.inventory, &inputs.loadout, LoadoutSwapAccess::from_game_state(inputs.game.get()), inputs.selected.0, &inputs.wallet, &inputs.art);
 }
 
 pub fn handle_inventory_close_button(
@@ -704,7 +681,8 @@ pub(crate) type InventorySlotClicks<'w, 's> = Query<
 pub fn handle_inventory_slot_click(
     mut interactions: InventorySlotClicks,
     mut selected: ResMut<InventorySelectedSlot>,
-    mut slots: Query<(&InventorySlot, &mut BorderColor)>,
+    art: Res<InventoryUiArt>,
+    mut slots: Query<(&InventorySlot, &mut ImageNode)>,
 ) {
     for (interaction, slot) in &mut interactions {
         if *interaction != Interaction::Pressed {
@@ -712,12 +690,8 @@ pub fn handle_inventory_slot_click(
         }
 
         selected.0 = slot.index;
-        for (entry, mut border) in &mut slots {
-            if entry.index == selected.0 {
-                *border = BorderColor(SLOT_SELECTED);
-            } else {
-                *border = BorderColor(SLOT_BORDER);
-            }
+        for (entry, mut image) in &mut slots {
+            image.image = slot_image(&art, entry.index == selected.0);
         }
     }
 }
@@ -910,7 +884,8 @@ pub fn sync_inventory_display(
     inventory: Res<Inventory>,
     open: Res<InventoryWindowOpen>,
     selected: Res<InventorySelectedSlot>,
-    mut slots: Query<(&InventorySlot, &Children, &mut BorderColor)>,
+    art: Res<InventoryUiArt>,
+    mut slots: Query<(&InventorySlot, &Children, &mut ImageNode)>,
     mut icons: Query<(&mut BackgroundColor, &Children), With<InventorySlotIcon>>,
     stacks: Query<&Children, With<InventorySlotStack>>,
     mut texts: ParamSet<(InventoryIconLabelText, InventorySlotStackLabel)>,
@@ -926,12 +901,8 @@ pub fn sync_inventory_display(
         return;
     }
 
-    for (slot, children, mut border) in &mut slots {
-        *border = if slot.index == selected.0 {
-            BorderColor(SLOT_SELECTED)
-        } else {
-            BorderColor(SLOT_BORDER)
-        };
+    for (slot, children, mut image) in &mut slots {
+        image.image = slot_image(&art, slot.index == selected.0);
 
         if !inventory_changed {
             continue;
@@ -1203,6 +1174,7 @@ mod tests {
             })
             .insert_resource(InventoryWindowOpen(true))
             .insert_resource(InventorySelectedSlot(0))
+            .init_resource::<InventoryUiArt>()
             .insert_resource(State::new(GameState::Overworld))
             .add_systems(Update, rebuild_inventory_on_loadout_change);
         app.world_mut()
@@ -1224,7 +1196,7 @@ mod tests {
     }
 
     fn spawn_inventory_with_wallet(mut commands: Commands, inventory: Res<Inventory>, loadout: Res<Loadout>, wallet: Res<Wallet>) {
-        spawn_inventory_window(&mut commands, &inventory, &loadout, LoadoutSwapAccess::Hub, 0, &wallet);
+        spawn_inventory_window(&mut commands, &inventory, &loadout, LoadoutSwapAccess::Hub, 0, &wallet, &InventoryUiArt::default());
     }
     fn footer_amount<T: Component>(app: &mut App) -> String {
         app.world_mut().query_filtered::<&Text, With<T>>().single(app.world()).0.clone()
@@ -1253,6 +1225,7 @@ mod tests {
             .init_resource::<Loadout>()
             .insert_resource(wallet)
             .insert_resource(InventorySelectedSlot(0))
+            .init_resource::<InventoryUiArt>()
             .insert_resource(State::new(GameState::Overworld))
             .add_systems(Update, toggle_inventory_window);
         app
