@@ -480,6 +480,7 @@ pub fn handle_forge_craft_input(
     selected: Res<ForgeSelectedRecipe>,
     recipes: Res<RecipeBook>,
     interactions: Query<&Interaction, (Changed<Interaction>, With<ForgeCraftButton>)>,
+    mut forged: EventWriter<crate::forging::ItemForged>,
     craft: ForgeCraftApply,
 ) {
     let ForgeCraftApply {
@@ -503,6 +504,7 @@ pub fn handle_forge_craft_input(
 
     if let Some(message) = craft_selected_recipe(&mut inventory, &mut loadout, &recipes, selected.0)
     {
+        forged.send(crate::forging::ItemForged);
         profile_dirty.mark();
         if let Ok(mut text) = status.get_single_mut() {
             text.0 = message;

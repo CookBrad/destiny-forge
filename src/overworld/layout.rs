@@ -218,19 +218,32 @@ fn spawn_forge(commands: &mut Commands, art: &OverworldArt, footprint: Rect) {
     let floor_surface = footprint.min.y + TILE;
     let back_wall = footprint.max.y - TILE;
 
-    commands.spawn((
-        Sprite {
-            image: art.forge_furnace.clone(),
-            color: Color::WHITE,
-            ..default()
-        },
-        world_transform(
-            Vec2::new(center_x, back_wall - FORGE_FURNACE_HEIGHT * 0.5),
-            2.2,
-        ),
-        ForgeEntity,
-        OverworldEntity,
-    ));
+    commands
+        .spawn((
+            Sprite {
+                anchor: bevy::sprite::Anchor::BottomCenter,
+                ..default()
+            },
+            world_transform(
+                Vec2::new(center_x, back_wall - FORGE_FURNACE_HEIGHT),
+                2.2,
+            ),
+            super::forge_station::ForgeFurnaceSprite,
+            ForgeEntity,
+            OverworldEntity,
+        ))
+        .with_children(|furnace| {
+            furnace.spawn((
+                Sprite {
+                    anchor: bevy::sprite::Anchor::BottomCenter,
+                    ..default()
+                },
+                Transform::from_translation(Vec3::new(0.0, 0.0, 0.05)),
+                super::forge_station::ForgeFurnaceGlow,
+                ForgeEntity,
+                OverworldEntity,
+            ));
+        });
 
     commands.spawn((
         Sprite {
