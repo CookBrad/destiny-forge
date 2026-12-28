@@ -310,8 +310,13 @@ pub(crate) fn paint_plot_soil(
         return;
     }
     let worked_plots = worked_plot_tiles(&plots);
+    let field_plots = field_plot_tiles(&plots);
     for (plot, mut sprite) in &mut plots {
-        let painting = plot_soil_painting(&plot, *season, &worked_plots);
+        let neighboring_plots = match plot.stage {
+            PlotStage::Soil => &field_plots,
+            _ => &worked_plots,
+        };
+        let painting = plot_soil_painting(&plot, *season, neighboring_plots);
         painted.paint_sprite(&mut sprite, &painting.set_id, painting.variant);
         sprite.color = painting.color;
         sprite.flip_x = painting.flip_x;
@@ -326,6 +331,13 @@ fn worked_plot_tiles(plots: &PlotSoilSprites) -> HashSet<(u32, u32)> {
     plots
         .iter()
         .filter(|(plot, _)| !matches!(plot.stage, PlotStage::Soil))
+        .map(|(plot, _)| (plot.tile_x, plot.tile_y))
+        .collect()
+}
+
+fn field_plot_tiles(plots: &PlotSoilSprites) -> HashSet<(u32, u32)> {
+    plots
+        .iter()
         .map(|(plot, _)| (plot.tile_x, plot.tile_y))
         .collect()
 }
@@ -353,54 +365,68 @@ impl PlotSoilPainting {
 fn plot_soil_painting(
     plot: &CropPlot,
     season: Season,
-    worked_plots: &HashSet<(u32, u32)>,
+    neighboring_plots: &HashSet<(u32, u32)>,
 ) -> PlotSoilPainting {
     let season_name = season_tile_name(season);
     match plot.stage {
-        PlotStage::Soil => PlotSoilPainting::unflipped(
-            format!("tile_grass_{season_name}"),
-            plot_grass_variant(plot.tile_x, plot.tile_y),
-            Color::WHITE,
-        ),
-        PlotStage::Growing { watered: true, .. } => tilled_plot_painting(
+        PlotStage::Soil => blended_plot_painting(
             plot,
-            format!("tile_tilled_watered_{season_name}"),
-            WATERED_SOIL_TINT,
+            PlotSoilPainting::unflipped(
+                format!("tile_untilled_{season_name}"),
+                plot_untilled_variant(plot.tile_x, plot.tile_y),
+                Color::WHITE,
+            ),
+            "untilled",
             season,
-            worked_plots,
+            neighboring_plots,
+        ),
+        PlotStage::Growing { watered: true, .. } => blended_plot_painting(
+            plot,
+            PlotSoilPainting::unflipped(
+                format!("tile_tilled_watered_{season_name}"),
+                0,
+                WATERED_SOIL_TINT,
+            ),
+            "tilled",
+            season,
+            neighboring_plots,
         ),
         PlotStage::Tilled | PlotStage::Growing { .. } | PlotStage::Ready { .. } => {
-            tilled_plot_painting(
+            blended_plot_painting(
                 plot,
-                format!("tile_tilled_dry_{season_name}"),
-                Color::WHITE,
+                PlotSoilPainting::unflipped(
+                    format!("tile_tilled_dry_{season_name}"),
+                    0,
+                    Color::WHITE,
+                ),
+                "tilled",
                 season,
-                worked_plots,
+                neighboring_plots,
             )
         }
     }
 }
 
-fn tilled_plot_painting(
+fn blended_plot_painting(
     plot: &CropPlot,
-    full_tilled_set_id: String,
-    color: Color,
+    interior: PlotSoilPainting,
+    soil_name: &str,
     season: Season,
-    worked_plots: &HashSet<(u32, u32)>,
+    neighboring_plots: &HashSet<(u32, u32)>,
 ) -> PlotSoilPainting {
-    let surrounding = SurroundingPlots::around(plot, worked_plots);
+    let surrounding = SurroundingPlots::around(plot, neighboring_plots);
     let Some(transition) = tilled_transition(&surrounding) else {
-        return PlotSoilPainting::unflipped(full_tilled_set_id, 0, color);
+        return interior;
     };
     PlotSoilPainting {
         set_id: format!(
-            "tile_{}_{}_tilled_{}",
+            "tile_{}_{}_{soil_name}_{}",
             transition.0,
             transition_ground_name(season),
             season_tile_name(season)
         ),
         variant: plot_transition_variant(plot.tile_x, plot.tile_y),
-        color,
+        color: interior.color,
         flip_x: transition.1,
         flip_y: transition.2,
     }
@@ -522,7 +548,7 @@ fn season_tile_name(season: Season) -> &'static str {
     }
 }
 
-fn plot_grass_variant(tile_x: u32, tile_y: u32) -> usize {
+fn plot_untilled_variant(tile_x: u32, tile_y: u32) -> usize {
     (tile_x.wrapping_mul(7) + tile_y.wrapping_mul(11)) as usize
 }
 
@@ -581,13 +607,13 @@ mod tests {
     }
 
     #[test]
-    fn unhoed_soil_shows_the_seasonal_grass_painting_without_a_tint() {
+    fn a_lone_unhoed_plot_shows_the_rounded_untilled_corner_without_a_tint() {
         let mut app = painted_plot_app(Season::Spring);
         let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Soil);
         app.update();
         assert_eq!(
             plot_image_path(&app, plot),
-            "homestead/tiles/tile_grass_spring_c.png"
+            "homestead/tiles/tile_corner_outer_grass_untilled_spring_a.png"
         );
         let sprite = app.world().get::<Sprite>(plot).unwrap();
         assert_eq!(sprite.color, Color::WHITE);
@@ -629,18 +655,144 @@ mod tests {
     }
 
     #[test]
-    fn neighboring_unhoed_plots_alternate_between_grass_paintings() {
+    fn an_unhoed_interior_plot_shows_an_untilled_painting_that_varies_by_cell() {
         let mut app = painted_plot_app(Season::Summer);
-        let first = spawn_plot_soil(&mut app, 4, 2, PlotStage::Soil);
-        let second = spawn_plot_soil(&mut app, 5, 2, PlotStage::Soil);
+        let tiles: Vec<(u32, u32)> = (4..=8)
+            .flat_map(|tile_x| (4..=8).map(move |tile_y| (tile_x, tile_y)))
+            .collect();
+        let patch = spawn_unhoed_patch(&mut app, &tiles);
+        app.update();
+        let interior: Vec<String> = [(5, 5), (5, 6), (5, 7)]
+            .iter()
+            .map(|cell| {
+                let plot = patch[tiles.iter().position(|tile| tile == cell).unwrap()];
+                assert_eq!(plot_flips(&app, plot), (false, false));
+                assert_eq!(plot_color(&app, plot), Color::WHITE);
+                plot_image_path(&app, plot)
+            })
+            .collect();
+        assert_eq!(
+            interior,
+            [
+                "homestead/tiles/tile_untilled_summer_a.png",
+                "homestead/tiles/tile_untilled_summer_c.png",
+                "homestead/tiles/tile_untilled_summer_b.png",
+            ]
+        );
+        app.update();
+        let center = patch[tiles.iter().position(|&tile| tile == (6, 6)).unwrap()];
+        assert_eq!(
+            plot_image_path(&app, center),
+            "homestead/tiles/tile_untilled_summer_a.png"
+        );
+    }
+
+    fn spawn_unhoed_patch(app: &mut App, tiles: &[(u32, u32)]) -> Vec<Entity> {
+        tiles
+            .iter()
+            .map(|&(tile_x, tile_y)| spawn_plot_soil(app, tile_x, tile_y, PlotStage::Soil))
+            .collect()
+    }
+
+    #[test]
+    fn an_unhoed_plot_beside_grass_shows_the_untilled_transition_facing_the_grass() {
+        let mut app = painted_plot_app(Season::Spring);
+        let patch = spawn_unhoed_patch(&mut app, &three_by_three_patch());
+        app.update();
+        let actual: Vec<(String, (bool, bool))> = patch
+            .iter()
+            .map(|&plot| (plot_image_path(&app, plot), plot_flips(&app, plot)))
+            .collect();
+        let expected = [
+            ("tile_corner_outer_grass_untilled_spring_a", (false, true)),
+            ("tile_edge_side_grass_untilled_spring_b", (false, false)),
+            ("tile_corner_outer_grass_untilled_spring_a", (false, false)),
+            ("tile_edge_grass_untilled_spring_b", (false, true)),
+            ("tile_untilled_spring_a", (false, false)),
+            ("tile_edge_grass_untilled_spring_b", (false, false)),
+            ("tile_corner_outer_grass_untilled_spring_a", (true, true)),
+            ("tile_edge_side_grass_untilled_spring_b", (true, false)),
+            ("tile_corner_outer_grass_untilled_spring_a", (true, false)),
+        ]
+        .map(|(name, flips)| (format!("homestead/tiles/{name}.png"), flips));
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn an_unhoed_plot_beside_a_grass_notch_shows_the_untilled_inner_corner() {
+        let mut app = painted_plot_app(Season::Fall);
+        let mut tiles = three_by_three_patch();
+        tiles.retain(|&tile| tile != (6, 6));
+        let patch = spawn_unhoed_patch(&mut app, &tiles);
+        let center = patch[tiles.iter().position(|&tile| tile == (5, 5)).unwrap()];
         app.update();
         assert_eq!(
-            plot_image_path(&app, first),
-            "homestead/tiles/tile_grass_summer_c.png"
+            plot_image_path(&app, center),
+            "homestead/tiles/tile_corner_inner_grass_untilled_autumn_a.png"
+        );
+        assert_eq!(plot_flips(&app, center), (true, false));
+    }
+
+    #[test]
+    fn winter_unhoed_plots_show_winter_soil_and_snow_transitions() {
+        let mut app = painted_plot_app(Season::Spring);
+        let patch = spawn_unhoed_patch(&mut app, &three_by_three_patch());
+        app.update();
+        app.insert_resource(Season::Winter);
+        app.update();
+        let paths: Vec<String> = patch
+            .iter()
+            .map(|&plot| plot_image_path(&app, plot))
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                "tile_corner_outer_snow_untilled_winter_a",
+                "tile_edge_side_snow_untilled_winter_b",
+                "tile_corner_outer_snow_untilled_winter_a",
+                "tile_edge_snow_untilled_winter_b",
+                "tile_untilled_winter_a",
+                "tile_edge_snow_untilled_winter_b",
+                "tile_corner_outer_snow_untilled_winter_a",
+                "tile_edge_side_snow_untilled_winter_b",
+                "tile_corner_outer_snow_untilled_winter_a",
+            ]
+            .map(|name| format!("homestead/tiles/{name}.png"))
+        );
+        let notch = three_by_three_patch()
+            .into_iter()
+            .map(|(tile_x, tile_y)| (tile_x + 10, tile_y))
+            .filter(|&tile| tile != (14, 6))
+            .collect::<Vec<_>>();
+        let notched = spawn_unhoed_patch(&mut app, &notch);
+        app.update();
+        let center = notched[notch.iter().position(|&tile| tile == (15, 5)).unwrap()];
+        assert_eq!(
+            plot_image_path(&app, center),
+            "homestead/tiles/tile_corner_inner_snow_untilled_winter_a.png"
+        );
+    }
+
+    #[test]
+    fn tilling_the_middle_of_an_unhoed_field_leaves_the_untilled_neighbors_unchanged() {
+        let mut app = painted_plot_app(Season::Spring);
+        let patch = spawn_unhoed_patch(&mut app, &three_by_three_patch());
+        app.update();
+        app.world_mut().get_mut::<CropPlot>(patch[4]).unwrap().stage = PlotStage::Tilled;
+        app.update();
+        assert_eq!(
+            plot_image_path(&app, patch[4]),
+            "homestead/tiles/tile_corner_outer_grass_tilled_spring_a.png"
         );
         assert_eq!(
-            plot_image_path(&app, second),
-            "homestead/tiles/tile_grass_summer_a.png"
+            plot_image_path(&app, patch[1]),
+            "homestead/tiles/tile_edge_side_grass_untilled_spring_b.png"
+        );
+        app.world_mut().get_mut::<CropPlot>(patch[4]).unwrap().stage = PlotStage::Soil;
+        app.update();
+        assert_eq!(
+            plot_image_path(&app, patch[4]),
+            "homestead/tiles/tile_untilled_spring_a.png"
         );
     }
 
@@ -916,7 +1068,7 @@ mod tests {
         app.update();
         assert_eq!(
             plot_image_path(&app, plot),
-            "homestead/tiles/tile_grass_spring_c.png"
+            "homestead/tiles/tile_corner_outer_grass_untilled_spring_a.png"
         );
 
         let stage = app.world().get::<CropPlot>(plot).unwrap().stage;
@@ -961,13 +1113,29 @@ mod tests {
     }
 
     #[test]
-    fn every_season_has_shipped_grass_and_tilled_plot_paintings() {
+    fn every_season_has_shipped_untilled_and_tilled_plot_paintings() {
         let app = painted_plot_app(Season::Spring);
         let registry = app.world().resource::<SpriteRegistry>();
         for season in [Season::Spring, Season::Summer, Season::Fall, Season::Winter] {
             let season_name = season_tile_name(season);
             for set_id in [
-                format!("tile_grass_{season_name}"),
+                format!("tile_untilled_{season_name}"),
+                format!(
+                    "tile_edge_{}_untilled_{season_name}",
+                    transition_ground_name(season)
+                ),
+                format!(
+                    "tile_edge_side_{}_untilled_{season_name}",
+                    transition_ground_name(season)
+                ),
+                format!(
+                    "tile_corner_inner_{}_untilled_{season_name}",
+                    transition_ground_name(season)
+                ),
+                format!(
+                    "tile_corner_outer_{}_untilled_{season_name}",
+                    transition_ground_name(season)
+                ),
                 format!("tile_tilled_dry_{season_name}"),
                 format!("tile_tilled_watered_{season_name}"),
                 tilled_transition_set_id("edge", season),
