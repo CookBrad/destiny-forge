@@ -10,7 +10,7 @@ pub(crate) fn register_sprite_registry(app: &mut App) {
 
 #[derive(Resource, Clone, Debug)]
 pub(crate) struct SpriteRegistry {
-    sets: Vec<SpriteSetRecord>,
+    pub(crate) sets: Vec<SpriteSetRecord>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -19,9 +19,11 @@ struct SpriteRegistryFile {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-struct SpriteSetRecord {
-    set_id: String,
-    frames: Vec<String>,
+pub(crate) struct SpriteSetRecord {
+    pub(crate) set_id: String,
+    pub(crate) source_scale: f32,
+    pub(crate) cell: [u32; 2],
+    pub(crate) frames: Vec<String>,
 }
 
 impl SpriteRegistry {
@@ -96,7 +98,7 @@ mod tests {
     #[test]
     fn valid_registry_text_loads_its_sets() {
         let registry = parse_sprite_registry_or_empty(
-            r#"(sets: [(set_id: "crop_turnip", frames: ["a.png"])])"#,
+            r#"(sets: [(set_id: "crop_turnip", source_scale: 0.125, cell: (256, 256), frames: ["a.png"])])"#,
         );
         assert_eq!(registry.set_count(), 1);
         assert_eq!(registry.sets[0].set_id, "crop_turnip");
@@ -124,7 +126,7 @@ mod tests {
     #[test]
     fn an_empty_set_id_or_empty_frame_list_is_dropped() {
         let registry = parse_sprite_registry(
-            r#"(sets: [(set_id: "", frames: ["a.png"]), (set_id: "blank", frames: [])])"#,
+            r#"(sets: [(set_id: "", source_scale: 0.125, cell: (256, 256), frames: ["a.png"]), (set_id: "blank", source_scale: 0.125, cell: (256, 256), frames: [])])"#,
         )
         .unwrap();
         assert_eq!(registry.set_count(), 0);
@@ -133,7 +135,7 @@ mod tests {
     #[test]
     fn the_first_set_id_wins_when_the_registry_repeats_it() {
         let registry = parse_sprite_registry(
-            r#"(sets: [(set_id: "crop_turnip", frames: ["first.png"]), (set_id: "crop_turnip", frames: ["second.png"])])"#,
+            r#"(sets: [(set_id: "crop_turnip", source_scale: 0.125, cell: (256, 256), frames: ["first.png"]), (set_id: "crop_turnip", source_scale: 0.125, cell: (256, 256), frames: ["second.png"])])"#,
         )
         .unwrap();
         assert_eq!(registry.set_count(), 1);
@@ -145,14 +147,20 @@ mod tests {
         let kept = keep_usable_sprite_sets(vec![
             SpriteSetRecord {
                 set_id: "crop_turnip".to_string(),
+                source_scale: 0.125,
+                cell: [256, 256],
                 frames: vec!["first.png".to_string()],
             },
             SpriteSetRecord {
                 set_id: "crop_turnip".to_string(),
+                source_scale: 0.125,
+                cell: [256, 256],
                 frames: vec!["second.png".to_string()],
             },
             SpriteSetRecord {
                 set_id: "blank".to_string(),
+                source_scale: 0.125,
+                cell: [256, 256],
                 frames: Vec::new(),
             },
         ]);
@@ -165,14 +173,20 @@ mod tests {
     fn a_sprite_set_is_complete_only_with_an_id_and_a_frame() {
         let complete = SpriteSetRecord {
             set_id: "crop_turnip".to_string(),
+            source_scale: 0.125,
+            cell: [256, 256],
             frames: vec!["a.png".to_string()],
         };
         let unnamed = SpriteSetRecord {
             set_id: String::new(),
+            source_scale: 0.125,
+            cell: [256, 256],
             frames: vec!["a.png".to_string()],
         };
         let frameless = SpriteSetRecord {
             set_id: "blank".to_string(),
+            source_scale: 0.125,
+            cell: [256, 256],
             frames: Vec::new(),
         };
         assert!(is_complete_sprite_set(&complete));
@@ -184,6 +198,8 @@ mod tests {
     fn a_sprite_set_id_is_taken_only_when_a_kept_set_uses_it() {
         let kept = [SpriteSetRecord {
             set_id: "crop_turnip".to_string(),
+            source_scale: 0.125,
+            cell: [256, 256],
             frames: vec!["a.png".to_string()],
         }];
         assert!(is_sprite_set_id_taken(&kept, "crop_turnip"));
@@ -195,7 +211,7 @@ mod tests {
     fn the_startup_set_count_log_leaves_the_loaded_sets_in_place() {
         let mut app = App::new();
         app.insert_resource(parse_sprite_registry_or_empty(
-            r#"(sets: [(set_id: "crop_turnip", frames: ["a.png"])])"#,
+            r#"(sets: [(set_id: "crop_turnip", source_scale: 0.125, cell: (256, 256), frames: ["a.png"])])"#,
         ))
         .add_systems(Startup, log_sprite_registry_set_count);
         app.update();
@@ -207,7 +223,12 @@ mod tests {
     #[test]
     fn the_graphics_plugin_smoke_test_keeps_the_shipped_registry() {
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, crate::graphics::GraphicsPlugin));
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            crate::graphics::GraphicsPlugin,
+        ))
+        .init_asset::<Image>();
         app.update();
         assert_eq!(
             app.world().resource::<SpriteRegistry>().set_count(),
@@ -218,7 +239,7 @@ mod tests {
     #[test]
     fn the_set_count_counts_each_kept_set_once() {
         let registry = parse_sprite_registry(
-            r#"(sets: [(set_id: "a", frames: ["a.png"]), (set_id: "b", frames: ["b.png"]), (set_id: "a", frames: ["again.png"]), (set_id: "", frames: ["c.png"])])"#,
+            r#"(sets: [(set_id: "a", source_scale: 0.125, cell: (256, 256), frames: ["a.png"]), (set_id: "b", source_scale: 0.125, cell: (256, 256), frames: ["b.png"]), (set_id: "a", source_scale: 0.125, cell: (256, 256), frames: ["again.png"]), (set_id: "", source_scale: 0.125, cell: (256, 256), frames: ["c.png"])])"#,
         )
         .unwrap();
         assert_eq!(registry.set_count(), 2);

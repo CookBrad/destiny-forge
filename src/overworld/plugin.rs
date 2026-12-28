@@ -7,6 +7,7 @@ use crate::ui::inventory_window::{handle_inventory_eat_request, inventory_closed
 use super::animals::move_farm_animals;
 use super::camera::{follow_exploration_camera, init_exploration_camera, FollowExplorationCamera};
 use super::eating::{play_homestead_eat_cycle, start_homestead_eat_cycle};
+use super::ground_tiles::paint_homestead_ground;
 use super::interaction::{
     overworld_interaction, try_sleep_at_bed, update_overworld_interaction_prompt,
 };
@@ -62,6 +63,7 @@ impl Plugin for OverworldPlugin {
                 try_sleep_at_bed.run_if(in_state(OverworldPlayState::Running)),
                 update_overworld_interaction_prompt,
                 sync_overworld_ambient,
+                paint_homestead_ground,
             )
                 .run_if(in_state(GameState::Overworld)),
         );
@@ -183,6 +185,7 @@ mod tests {
             .init_resource::<DayClock>()
             .init_resource::<ToolEnergy>()
             .init_resource::<Season>()
+            .init_resource::<crate::graphics::painted_sprites::PaintedSprites>()
             .init_resource::<CalendarRules>()
             .init_resource::<PlayerProfile>()
             .init_resource::<ProfileDirty>()

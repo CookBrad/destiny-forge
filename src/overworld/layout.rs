@@ -156,13 +156,7 @@ pub fn spawn_homestead(commands: &mut Commands, art: &OverworldArt) {
 }
 
 fn ground_tile(tx: u32, ty: u32) -> (fn(&OverworldArt) -> Handle<Image>, Color) {
-    let on_path = (22..=29).contains(&tx) && ty <= 24
-        || ((14..=37).contains(&tx) && (19..=24).contains(&ty))
-        || ((38..=48).contains(&tx) && (20..=23).contains(&ty))
-        || ((25..=28).contains(&ty) && ((4..=13).contains(&tx) || (37..=46).contains(&tx)))
-        || homestead_forest_trail(tx, ty);
-
-    if on_path {
+    if homestead_path(tx, ty) {
         (|art| art.path.clone(), Color::srgb(0.58, 0.48, 0.34))
     } else if (4..=20).contains(&tx) && (7..=17).contains(&ty) {
         (|art| art.soil.clone(), Color::srgb(0.36, 0.24, 0.14))
@@ -171,6 +165,14 @@ fn ground_tile(tx: u32, ty: u32) -> (fn(&OverworldArt) -> Handle<Image>, Color) 
     } else {
         (|art| art.grass.clone(), Color::srgb(0.34, 0.52, 0.28))
     }
+}
+
+pub(crate) fn homestead_path(tx: u32, ty: u32) -> bool {
+    (22..=29).contains(&tx) && ty <= 24
+        || ((14..=37).contains(&tx) && (19..=24).contains(&ty))
+        || ((38..=48).contains(&tx) && (20..=23).contains(&ty))
+        || ((25..=28).contains(&ty) && ((4..=13).contains(&tx) || (37..=46).contains(&tx)))
+        || homestead_forest_trail(tx, ty)
 }
 
 fn spawn_forge(commands: &mut Commands, art: &OverworldArt, footprint: Rect) {
@@ -667,28 +669,6 @@ mod tests {
         assert_eq!(zone.bounds, dock);
     }
 
-    fn blank_overworld_art() -> OverworldArt {
-        let blank = Handle::default();
-        OverworldArt {
-            grass: blank.clone(),
-            path: blank.clone(),
-            wall: blank.clone(),
-            soil: blank.clone(),
-            roof: blank.clone(),
-            grid_line: blank.clone(),
-            forge_furnace: blank.clone(),
-            forge_workbench: blank.clone(),
-            forge_anvil: blank.clone(),
-            player: HomesteadPlayerFrames {
-                idle: std::array::from_fn(|_| Handle::default()),
-                walk: std::array::from_fn(|_| Handle::default()),
-                eat: std::array::from_fn(|_| Handle::default()),
-            },
-            animal: blank.clone(),
-            animal_layout: Handle::default(),
-        }
-    }
-
     #[test]
     fn tile_range_from_rect_maps_a_normal_footprint() {
         assert_eq!(
@@ -749,6 +729,28 @@ mod tests {
             pillows[0].1.translation,
             world_transform(bed_center + Vec2::new(0.0, TILE * 0.22), 1.7).translation
         );
+    }
+
+    fn blank_overworld_art() -> OverworldArt {
+        let blank = Handle::default();
+        OverworldArt {
+            grass: blank.clone(),
+            path: blank.clone(),
+            wall: blank.clone(),
+            soil: blank.clone(),
+            roof: blank.clone(),
+            grid_line: blank.clone(),
+            forge_furnace: blank.clone(),
+            forge_workbench: blank.clone(),
+            forge_anvil: blank.clone(),
+            player: HomesteadPlayerFrames {
+                idle: std::array::from_fn(|_| Handle::default()),
+                walk: std::array::from_fn(|_| Handle::default()),
+                eat: std::array::from_fn(|_| Handle::default()),
+            },
+            animal: blank.clone(),
+            animal_layout: Handle::default(),
+        }
     }
 
     #[test]
@@ -843,5 +845,19 @@ mod tests {
                 .expect("water tile present");
             assert_eq!(color, fishing_dock_water_color());
         }
+    }
+
+    #[test]
+    fn the_road_to_the_dungeon_is_a_homestead_path() {
+        assert!(homestead_path(25, 10));
+        assert!(homestead_path(3, 30));
+        assert!(homestead_path(40, 21));
+    }
+
+    #[test]
+    fn the_meadow_beside_the_road_is_not_a_homestead_path() {
+        assert!(!homestead_path(10, 10));
+        assert!(!homestead_path(30, 10));
+        assert!(!homestead_path(51, 39));
     }
 }
