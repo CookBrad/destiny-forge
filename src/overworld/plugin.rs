@@ -185,6 +185,7 @@ mod tests {
             .init_resource::<DayClock>()
             .init_resource::<ToolEnergy>()
             .init_resource::<Season>()
+            .init_resource::<crate::graphics::painted_sprites::PaintedSprites>()
             .init_resource::<CalendarRules>()
             .init_resource::<PlayerProfile>()
             .init_resource::<ProfileDirty>()
