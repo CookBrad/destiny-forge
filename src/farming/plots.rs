@@ -343,6 +343,7 @@ fn plot_grass_variant(tile_x: u32, tile_y: u32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::farming::crops::{plant_plot, till_plot, water_plot};
     use crate::graphics::painted_sprites::load_painted_sprites;
     use crate::graphics::sprite_registry::{register_sprite_registry, SpriteRegistry};
 
@@ -398,7 +399,10 @@ mod tests {
         let mut app = painted_plot_app(Season::Spring);
         let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Soil);
         app.update();
-        assert_eq!(plot_image_path(&app, plot), "homestead/tiles/tile_grass_spring_c.png");
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_grass_spring_c.png"
+        );
         let sprite = app.world().get::<Sprite>(plot).unwrap();
         assert_eq!(sprite.color, Color::WHITE);
         assert_eq!(sprite.custom_size, Some(Vec2::splat(TILE)));
@@ -444,8 +448,14 @@ mod tests {
         let first = spawn_plot_soil(&mut app, 4, 2, PlotStage::Soil);
         let second = spawn_plot_soil(&mut app, 5, 2, PlotStage::Soil);
         app.update();
-        assert_eq!(plot_image_path(&app, first), "homestead/tiles/tile_grass_summer_c.png");
-        assert_eq!(plot_image_path(&app, second), "homestead/tiles/tile_grass_summer_a.png");
+        assert_eq!(
+            plot_image_path(&app, first),
+            "homestead/tiles/tile_grass_summer_c.png"
+        );
+        assert_eq!(
+            plot_image_path(&app, second),
+            "homestead/tiles/tile_grass_summer_a.png"
+        );
     }
 
     #[test]
@@ -453,7 +463,10 @@ mod tests {
         let mut app = painted_plot_app(Season::Fall);
         let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Tilled);
         app.update();
-        assert_eq!(plot_image_path(&app, plot), "homestead/tiles/tile_tilled_dry_autumn.png");
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_tilled_dry_autumn.png"
+        );
     }
 
     #[test]
@@ -480,7 +493,10 @@ mod tests {
             },
         );
         app.update();
-        assert_eq!(plot_image_path(&app, dry), "homestead/tiles/tile_tilled_dry_winter.png");
+        assert_eq!(
+            plot_image_path(&app, dry),
+            "homestead/tiles/tile_tilled_dry_winter.png"
+        );
         assert_eq!(
             plot_image_path(&app, watered),
             "homestead/tiles/tile_tilled_watered_winter.png"
@@ -499,7 +515,10 @@ mod tests {
             },
         );
         app.update();
-        assert_eq!(plot_image_path(&app, plot), "homestead/tiles/tile_tilled_dry_spring.png");
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_tilled_dry_spring.png"
+        );
     }
 
     #[test]
@@ -516,7 +535,10 @@ mod tests {
             },
         );
         app.update();
-        assert_eq!(plot_image_path(&app, plot), "homestead/tiles/tile_tilled_dry_summer.png");
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_tilled_dry_summer.png"
+        );
         app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage = PlotStage::Growing {
             crop: CropKind::Turnip,
             days: 0,
@@ -537,7 +559,10 @@ mod tests {
         app.update();
         *app.world_mut().resource_mut::<Season>() = Season::Winter;
         app.update();
-        assert_eq!(plot_image_path(&app, plot), "homestead/tiles/tile_tilled_dry_winter.png");
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_tilled_dry_winter.png"
+        );
     }
 
     #[test]
@@ -549,7 +574,61 @@ mod tests {
             .add_systems(Update, paint_plot_soil);
         let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Soil);
         app.update();
-        assert_eq!(app.world().get::<Sprite>(plot).unwrap().image, Handle::default());
+        assert_eq!(
+            app.world().get::<Sprite>(plot).unwrap().image,
+            Handle::default()
+        );
+    }
+
+    #[test]
+    fn a_planted_plot_stays_tilled_from_planting_through_ready() {
+        let mut app = painted_plot_app(Season::Spring);
+        let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Soil);
+        app.update();
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_grass_spring_c.png"
+        );
+
+        let stage = app.world().get::<CropPlot>(plot).unwrap().stage;
+        app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage = till_plot(stage).0;
+        app.update();
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_tilled_dry_spring.png"
+        );
+
+        let stage = app.world().get::<CropPlot>(plot).unwrap().stage;
+        app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage =
+            plant_plot(stage, CropKind::Turnip).0;
+        app.update();
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_tilled_dry_spring.png"
+        );
+
+        for _ in 0..2 {
+            let stage = app.world().get::<CropPlot>(plot).unwrap().stage;
+            app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage = water_plot(stage).0;
+            app.update();
+            assert_eq!(
+                plot_image_path(&app, plot),
+                "homestead/tiles/tile_tilled_watered_spring.png"
+            );
+            let stage = app.world().get::<CropPlot>(plot).unwrap().stage;
+            app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage = advance_plot_day(stage);
+            app.update();
+            assert_eq!(
+                plot_image_path(&app, plot),
+                "homestead/tiles/tile_tilled_dry_spring.png"
+            );
+        }
+        assert_eq!(
+            app.world().get::<CropPlot>(plot).unwrap().stage,
+            PlotStage::Ready {
+                crop: CropKind::Turnip
+            }
+        );
     }
 
     #[test]
