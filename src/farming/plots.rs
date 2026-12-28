@@ -519,6 +519,7 @@ fn plot_grass_variant(tile_x: u32, tile_y: u32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::farming::crops::{plant_plot, till_plot, water_plot};
     use crate::graphics::painted_sprites::load_painted_sprites;
     use crate::graphics::sprite_registry::{register_sprite_registry, SpriteRegistry};
 
@@ -864,6 +865,57 @@ mod tests {
         assert_eq!(
             plot_image_path(&app, plot),
             "homestead/tiles/tile_tilled_dry_spring.png"
+        );
+    }
+
+    #[test]
+    fn a_planted_plot_stays_tilled_from_planting_through_ready() {
+        let mut app = painted_plot_app(Season::Spring);
+        let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Soil);
+        app.update();
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_grass_spring_c.png"
+        );
+
+        let stage = app.world().get::<CropPlot>(plot).unwrap().stage;
+        app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage = till_plot(stage).0;
+        app.update();
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_corner_outer_grass_tilled_spring_a.png"
+        );
+
+        let stage = app.world().get::<CropPlot>(plot).unwrap().stage;
+        app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage =
+            plant_plot(stage, CropKind::Turnip).0;
+        app.update();
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_corner_outer_grass_tilled_spring_a.png"
+        );
+
+        for _ in 0..2 {
+            let stage = app.world().get::<CropPlot>(plot).unwrap().stage;
+            app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage = water_plot(stage).0;
+            app.update();
+            assert_eq!(
+                plot_image_path(&app, plot),
+                "homestead/tiles/tile_corner_outer_grass_tilled_spring_a.png"
+            );
+            let stage = app.world().get::<CropPlot>(plot).unwrap().stage;
+            app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage = advance_plot_day(stage);
+            app.update();
+            assert_eq!(
+                plot_image_path(&app, plot),
+                "homestead/tiles/tile_corner_outer_grass_tilled_spring_a.png"
+            );
+        }
+        assert_eq!(
+            app.world().get::<CropPlot>(plot).unwrap().stage,
+            PlotStage::Ready {
+                crop: CropKind::Turnip
+            }
         );
     }
 
