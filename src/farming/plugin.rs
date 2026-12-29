@@ -141,6 +141,12 @@ impl Plugin for FarmingPlugin {
             )
             .add_systems(
                 Update,
+                super::soil_blend::blend_worked_plot_soil
+                    .after(paint_plot_soil)
+                    .run_if(in_state(GameState::Overworld)),
+            )
+            .add_systems(
+                Update,
                 move_action_bar_away_from_player_near_bottom
                     .after(FollowExplorationCamera)
                     .run_if(in_state(GameState::Overworld)),

@@ -57,6 +57,41 @@ impl PaintedSprites {
         sprite.color = Color::WHITE;
         sprite.custom_size = Some(set.world_size);
     }
+
+    pub(crate) fn soil_image(&self, set_id: &str) -> Option<Handle<Image>> {
+        self.sets.get(set_id)?.frames.first().cloned()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_soil_tests(images: &mut Assets<Image>) -> Self {
+        let mut painted = Self::default();
+        for (set_id, color) in [
+            ("tile_tilled_dry_spring", [40, 20, 10, 255]),
+            ("tile_tilled_watered_spring", [20, 10, 5, 255]),
+            ("tile_untilled_spring", [140, 120, 100, 255]),
+            ("tile_grass_spring", [80, 100, 40, 255]),
+        ] {
+            let image = images.add(Image::new_fill(
+                bevy::render::render_resource::Extent3d {
+                    width: 32,
+                    height: 32,
+                    depth_or_array_layers: 1,
+                },
+                bevy::render::render_resource::TextureDimension::D2,
+                &color,
+                TextureFormat::Rgba8UnormSrgb,
+                bevy::asset::RenderAssetUsages::default(),
+            ));
+            painted.sets.insert(
+                set_id.to_string(),
+                PaintedSpriteSet {
+                    frames: vec![image],
+                    world_size: Vec2::splat(32.0),
+                },
+            );
+        }
+        painted
+    }
 }
 
 pub(crate) fn generate_painted_mipmaps(
