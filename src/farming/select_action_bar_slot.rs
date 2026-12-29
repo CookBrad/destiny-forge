@@ -83,7 +83,7 @@ fn equip_tool_for_slot(
     info!("Equipped {}.", tool.label());
 }
 
-fn homestead_tool_for_held_stack(
+pub(super) fn homestead_tool_for_held_stack(
     action_bar: &ActionBar,
     inventory: &Inventory,
     slot_index: usize,

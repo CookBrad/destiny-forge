@@ -128,6 +128,13 @@ impl ActionBar {
         self.held_inventory_slots[slot_index] = None;
         Ok(())
     }
+
+    pub(crate) fn to_saved(self) -> crate::core::SavedActionBar {
+        crate::core::SavedActionBar {
+            selected_slot: self.selected_slot,
+            held_inventory_slots: self.held_inventory_slots,
+        }
+    }
 }
 
 fn slot_index_is_out_of_range(slot_index: usize) -> bool {

@@ -12,10 +12,10 @@ pub use memory::{
     activate_profile, apply_profile_to_runtime, load_profile_for_slot, rename_profile_on_disk,
     sanitize_profile_name, save_root_display, ActiveProfile, GameSettings, PlayerProfile,
     ProfileApply, ProfileAutosaveBlock, ProfileCapture, ProfileDirty, ProfileNeedsAttention,
-    ProfileSession, SavedCropKind, SavedCropPlot, SavedPlotStage, PROFILE_COUNT,
+    ProfileSession, SavedActionBar, SavedCropKind, SavedCropPlot, SavedPlotStage, PROFILE_COUNT,
 };
 #[cfg(test)]
-pub(crate) use memory::TempSaveRoot;
+pub(crate) use memory::{load_profile, save_profile, TempSaveRoot};
 pub use plugin::CorePlugin;
 pub use season::{CalendarDate, CalendarRules, Season, SeasonRollover};
 pub use state::{DungeonPlayState, GamePaused, GameState, OverworldPlayState};

@@ -45,6 +45,14 @@ impl Plugin for FarmingPlugin {
             .init_resource::<ActionBarDrag>()
             .init_resource::<ActionBarScreenEdge>()
             .add_systems(
+                Startup,
+                super::action_bar_persist::load_saved_action_bar,
+            )
+            .add_systems(
+                PostUpdate,
+                super::action_bar_persist::save_changed_action_bar,
+            )
+            .add_systems(
                 OnEnter(GameState::Overworld),
                 (
                     ensure_starter_kit,
