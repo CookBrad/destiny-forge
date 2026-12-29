@@ -143,6 +143,7 @@ impl Plugin for FarmingPlugin {
                 Update,
                 sync_plot_target_highlight
                     .after(update_player_facing)
+                    .after(ActionBarSlotContentsSync)
                     .run_if(in_state(GameState::Overworld)),
             )
             .add_systems(
