@@ -17,10 +17,6 @@ const GROUND_FILL_ROWS: u32 = 9;
 const PIT_VOID_ROWS: u32 = 10;
 const CEILING_ROCK_ROWS: u32 = 9;
 
-const WALL_SHADE_FIRST_ROW: u32 = 2;
-const WALL_SHADE_PER_ROW: f32 = 0.025;
-const WALL_SHADE_FLOOR: f32 = 0.55;
-
 const PIT_STAKE_HEIGHT: f32 = 112.0;
 const PIT_LIP_SIZE: Vec2 = Vec2::new(24.0, 96.0);
 const LADDER_SIZE: Vec2 = Vec2::new(64.0, 256.0);
@@ -56,17 +52,10 @@ fn first_column(left: f32) -> u32 {
     (left / TILE).round() as u32
 }
 
-fn wall_shade(row: u32) -> f32 {
-    let steps = row.saturating_sub(WALL_SHADE_FIRST_ROW) as f32;
-    (1.0 - steps * WALL_SHADE_PER_ROW).max(WALL_SHADE_FLOOR)
-}
-
 pub fn spawn_backdrop(commands: &mut Commands, art: &DungeonArt, floor: &GeneratedFloor) {
     for row in 0..floor.backdrop_rows {
-        let shade = wall_shade(row);
         for column in 0..floor.width_tiles {
-            let mut sprite = pattern_sprite(&art.wall, column, row, WALL_PATTERN_PX);
-            sprite.color = Color::srgb(shade, shade, shade);
+            let sprite = pattern_sprite(&art.wall, column, row, WALL_PATTERN_PX);
             commands.spawn((
                 sprite,
                 world_transform(tile_center(column, row as f32 * TILE), Z_WALL),
@@ -283,14 +272,6 @@ mod tests {
         assert_eq!(pit_bottom, ground_bottom);
         let ceiling_top = DUNGEON_CEILING_Y + (CEILING_ROCK_ROWS + 1) as f32 * TILE;
         assert_eq!(ceiling_top, 896.0);
-    }
-
-    #[test]
-    fn wall_darkens_upward_and_never_goes_black() {
-        assert_eq!(wall_shade(0), 1.0);
-        assert_eq!(wall_shade(WALL_SHADE_FIRST_ROW), 1.0);
-        assert!(wall_shade(10) < wall_shade(5));
-        assert_eq!(wall_shade(40), WALL_SHADE_FLOOR);
     }
 
     #[test]
