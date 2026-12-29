@@ -359,7 +359,7 @@ mod tests {
     }
 
     #[test]
-    fn the_furnace_and_its_glow_tower_over_the_hero_inside_the_forge() {
+    fn the_furnace_and_its_glow_are_taller_than_the_hero_inside_the_forge() {
         let mut app = furnace_app(0.3);
         let (furnace, glow) = homestead_furnace(&mut app);
         app.update();
@@ -379,7 +379,8 @@ mod tests {
             .custom_size
             .unwrap()
             .y;
-        assert!(furnace_height > 2.0 * crate::overworld::sprites::PLAYER_SPRITE_HEIGHT);
+        let hero = crate::overworld::sprites::exploration_player_sprite(Handle::default());
+        assert!(furnace_height > hero.custom_size.unwrap().y);
         assert_eq!(bottom.y + furnace_height, 37.0 * 32.0);
     }
 

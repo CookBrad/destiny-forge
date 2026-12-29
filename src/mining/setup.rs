@@ -29,10 +29,7 @@ pub fn setup_mine(
 
     let start = tile_center(ARRIVAL_TILE.0, ARRIVAL_TILE.1);
     commands.spawn((
-        Sprite {
-            image: art.player.idle[0].clone(),
-            ..default()
-        },
+        crate::overworld::sprites::exploration_player_sprite(art.player.idle[0].clone()),
         world_transform(
             Vec2::new(start.x, center_on_surface(start.y, PLAYER_SPRITE_HEIGHT)),
             5.0,

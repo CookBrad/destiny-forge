@@ -78,8 +78,7 @@ pub(crate) fn paint_hero_run_glow(
 
 pub(crate) fn restore_existing_hero(sprite: &mut Sprite, animation: &mut HeroRunAnimation) {
     sprite.rect = None;
-    sprite.custom_size = None;
-    sprite.anchor = Anchor::Center;
+    super::sprites::restore_exploration_player_size(sprite);
     animation.elapsed_seconds = 0.0;
 }
 
@@ -115,7 +114,8 @@ mod tests {
             assert_eq!(path(&app, &layer), "player/hero/hero_run_glow.png");
             assert_eq!(body.rect, layer.rect);
             assert_eq!(body.anchor, layer.anchor);
-            assert_eq!(body.custom_size, Some(Vec2::new(24.0, 28.0)));
+            assert_eq!(body.custom_size, Some(Vec2::new(48.0, 56.0)));
+            assert_eq!(layer.custom_size, Some(Vec2::new(48.0, 56.0)));
             assert_eq!(
                 app.world().get::<Visibility>(glow),
                 Some(&Visibility::Visible)
@@ -128,6 +128,9 @@ mod tests {
         let pin = Vec2::new(0.0, 0.5 - 214.0 / 224.0);
         let feet = (pin - body.anchor.as_vec()) * size;
         assert!((feet - Vec2::new(0.0, -14.0)).length() < 0.001);
+        let layer = app.world().get::<Sprite>(glow).unwrap();
+        let glow_feet = (pin - layer.anchor.as_vec()) * layer.custom_size.unwrap();
+        assert!((glow_feet - Vec2::new(0.0, -14.0)).length() < 0.001);
 
         press(&mut app, KeyCode::KeyE);
         app.update();
@@ -171,10 +174,7 @@ mod tests {
         let player = app
             .world_mut()
             .spawn((
-                Sprite {
-                    image: idle,
-                    ..default()
-                },
+                crate::overworld::sprites::exploration_player_sprite(idle),
                 Transform::from_xyz(400.0, 400.0, 5.0),
                 OverworldPlayer,
                 OverworldVelocity::default(),
@@ -207,12 +207,18 @@ mod tests {
             "player/non-combat/dwarf_m_idle_anim_f0.png"
         );
         assert_eq!(body.rect, None);
-        assert_eq!(body.custom_size, None);
-        assert_eq!(body.anchor, Anchor::Center);
+        assert_double_sized_dwarf(body);
         assert_eq!(
             app.world().get::<Visibility>(glow),
             Some(&Visibility::Hidden)
         );
+    }
+
+    fn assert_double_sized_dwarf(body: &Sprite) {
+        let size = body.custom_size.unwrap();
+        assert_eq!(size, Vec2::new(32.0, 56.0));
+        let feet = (Vec2::new(0.0, -0.5) - body.anchor.as_vec()) * size;
+        assert!((feet - Vec2::new(0.0, -14.0)).length() < 0.001);
     }
 
     #[test]
@@ -238,6 +244,37 @@ mod tests {
     }
 
     #[test]
+    fn the_forest_and_mine_hero_is_double_sized_when_idle_and_walking() {
+        let mut app = hero_app();
+        let (player, _) = spawn_hero(&mut app);
+        app.world_mut()
+            .entity_mut(player)
+            .remove::<HeroRunAnimation>();
+        app.update();
+        assert_double_sized_dwarf(app.world().get::<Sprite>(player).unwrap());
+
+        crate::overworld::sprites::double_exploration_player_size(
+            &mut app.world_mut().get_mut::<Sprite>(player).unwrap(),
+            Vec2::new(48.0, 60.0),
+        );
+        press(&mut app, KeyCode::KeyD);
+        app.update();
+        app.update();
+        let body = app.world().get::<Sprite>(player).unwrap();
+        assert!(path(&app, body).starts_with("player/non-combat/dwarf_m_run_anim_f"));
+        assert_double_sized_dwarf(body);
+
+        press(&mut app, KeyCode::KeyE);
+        app.update();
+        let body = app.world().get::<Sprite>(player).unwrap();
+        assert_eq!(
+            path(&app, body),
+            "player/non-combat/dwarf_m_idle_anim_f0.png"
+        );
+        assert_double_sized_dwarf(body);
+    }
+
+    #[test]
     fn eating_while_running_restores_the_existing_hero_and_hides_the_glow() {
         use bevy::ecs::system::RunSystemOnce;
 
@@ -258,8 +295,7 @@ mod tests {
             "player/non-combat/dwarf_m_eat_anim_f0.png"
         );
         assert_eq!(body.rect, None);
-        assert_eq!(body.custom_size, None);
-        assert_eq!(body.anchor, Anchor::Center);
+        assert_double_sized_dwarf(body);
         assert_eq!(
             app.world().get::<Visibility>(glow),
             Some(&Visibility::Hidden)

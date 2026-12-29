@@ -159,6 +159,7 @@ pub fn animate_overworld_player(
 
     sprite.image = art.player.frame_handle(moving, frame);
     sprite.rect = None;
+    super::sprites::restore_exploration_player_size(&mut sprite);
 }
 
 fn resolve_collisions(position: Vec2, delta: Vec2, solids: &[Rect]) -> Vec2 {
