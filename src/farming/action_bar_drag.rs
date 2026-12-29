@@ -1061,7 +1061,7 @@ mod tests {
     #[test]
     fn the_drag_ghost_keeps_the_swatch_for_an_item_without_a_painted_icon() {
         let mut app = app_with_painted_icons();
-        put_stack(&mut app, 3, MaterialId::TurnipSeed, 1);
+        put_stack(&mut app, 3, MaterialId::CopperOre, 1);
         spawn_pressed_slot(&mut app, 3);
         spawn_primary_window(&mut app, Vec2::new(100.0, 80.0));
         press_primary(&mut app);
@@ -1095,6 +1095,7 @@ mod tests {
             if entry.glow.is_some() {
                 expected.insert(0, format!("ui/icons/{}_glow.png", entry.atlas));
             }
+            expected.sort();
             assert_eq!(decorated, expected);
         }
     }
