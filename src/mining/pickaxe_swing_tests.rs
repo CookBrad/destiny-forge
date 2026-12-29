@@ -214,3 +214,68 @@ fn swing_faces_the_dwarf_toward_an_ore_node_on_the_left() {
         .flip_x;
     assert!(player_flipped);
 }
+
+#[test]
+fn mining_outcomes_request_metal_hits_breaks_and_insufficient_tier_clanks() {
+    use crate::audio::MiningSound;
+
+    let (mut app, copper_node) = headless_mine_with_copper_node_beside_player();
+    app.add_event::<MiningSound>();
+    let mut cursor = app.world().resource::<Events<MiningSound>>().get_cursor();
+    let mut collect = |app: &App| -> Vec<MiningSound> {
+        cursor
+            .read(app.world().resource::<Events<MiningSound>>())
+            .copied()
+            .collect()
+    };
+    let frame = Some(("dwarf_m_pickaxe_swing", 3));
+
+    press_space_for_one_frame(&mut app);
+    assert!(collect(&app).is_empty());
+    finish_swing(&mut app);
+    assert_eq!(
+        collect(&app),
+        vec![MiningSound {
+            cue: "pick_hit_metal",
+            animation: frame,
+            gain: 1.0
+        }]
+    );
+
+    press_space_for_one_frame(&mut app);
+    finish_swing(&mut app);
+    assert!(app.world().get_entity(copper_node).is_err());
+    assert_eq!(
+        collect(&app),
+        [
+            ("pick_hit_metal", 0.501_187_2),
+            ("node_break_metal", 1.0),
+            ("node_burst", 1.0),
+        ]
+        .map(|(cue, gain)| MiningSound {
+            cue,
+            animation: frame,
+            gain,
+        })
+        .to_vec()
+    );
+
+    app.world_mut().spawn((
+        world_transform(tile_center(6, 5), 2.0),
+        Sprite::default(),
+        OreNode {
+            id: 1,
+            kind: OreKind::Iron,
+            hits_taken: 0,
+        },
+    ));
+    press_space_for_one_frame(&mut app);
+    assert_eq!(
+        collect(&app),
+        vec![MiningSound {
+            cue: "pick_clank",
+            animation: None,
+            gain: 1.0
+        }]
+    );
+}

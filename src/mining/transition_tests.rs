@@ -228,3 +228,26 @@ fn key_e_away_from_mine_entrance_stays_on_homestead() {
     app.update();
     assert_eq!(current_state(&app), GameState::Overworld);
 }
+
+#[test]
+fn using_the_exit_ladder_requests_one_climbing_step() {
+    use crate::audio::MiningSound;
+
+    let mut app = headless_app_with_real_map_transition_systems();
+    app.add_event::<MiningSound>();
+    app.update();
+    transition_to(&mut app, GameState::Mine);
+    expire_map_transition_cooldown(&mut app);
+    press_key_e_for_one_frame(&mut app);
+    assert!(app.world().resource::<Events<MiningSound>>().is_empty());
+
+    move_player_to(&mut app, tile_center(LADDER_TILE.0, LADDER_TILE.1));
+    press_key_e_for_one_frame(&mut app);
+    let sounds: Vec<_> = app
+        .world()
+        .resource::<Events<MiningSound>>()
+        .iter_current_update_events()
+        .map(|sound| (sound.cue, sound.animation, sound.gain))
+        .collect();
+    assert_eq!(sounds, vec![("ladder_climb", None, 1.0)]);
+}

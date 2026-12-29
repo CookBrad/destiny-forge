@@ -16,6 +16,23 @@ pub struct MiningSound {
     pub gain: f32,
 }
 
+pub fn queue_mining_sound(
+    commands: &mut Commands,
+    cue: &'static str,
+    animation: Option<(&'static str, usize)>,
+    gain: f32,
+) {
+    commands.queue(move |world: &mut World| {
+        if let Some(mut sounds) = world.get_resource_mut::<Events<MiningSound>>() {
+            sounds.send(MiningSound {
+                cue,
+                animation,
+                gain,
+            });
+        }
+    });
+}
+
 pub fn register_mining_sounds(app: &mut App) {
     app.add_event::<MiningSound>()
         .add_systems(Startup, load_mining_sounds)

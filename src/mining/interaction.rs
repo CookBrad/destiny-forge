@@ -1,6 +1,7 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::audio::queue_mining_sound;
 use crate::core::{GameState, PlayerProfile, ProfileDirty, ToolEnergy};
 use crate::input::{Action, ActionState};
 use crate::graphics::INTERACT_DISTANCE;
@@ -44,6 +45,7 @@ pub fn mine_interaction(
     {
         commands.insert_resource(OverworldEntry::MineReturn);
         next_state.set(GameState::Overworld);
+        queue_mining_sound(&mut commands, "ladder_climb", None, 1.0);
     }
 
     if actions.just_pressed(Action::Cancel) {
@@ -100,6 +102,9 @@ pub fn start_pickaxe_swing_at_nearest_ore(
     if let Some(blocked) =
         reason_swing_cannot_land(node.kind, node.hits_taken, pickaxe, &energy, &inventory)
     {
+        if blocked == SwingOutcome::TooHard {
+            queue_mining_sound(&mut commands, "pick_clank", None, 1.0);
+        }
         report_swing_outcome(blocked, node.kind);
         return;
     }
@@ -146,7 +151,27 @@ pub fn land_pickaxe_swing_on_ore_node(
             }
             _ => {}
         }
+        let animation = Some(("dwarf_m_pickaxe_swing", landed.animation_frame));
+        for (cue, gain) in swing_outcome_sounds(outcome, kind) {
+            queue_mining_sound(&mut commands, cue, animation, gain);
+        }
         report_swing_outcome(outcome, kind);
+    }
+}
+
+fn swing_outcome_sounds(outcome: SwingOutcome, kind: OreKind) -> Vec<(&'static str, f32)> {
+    const KILLING_BLOW_HIT_GAIN: f32 = 0.501_187_2;
+    let (pick_hit, node_break) = match kind {
+        OreKind::Copper | OreKind::Iron => ("pick_hit_metal", "node_break_metal"),
+    };
+    match outcome {
+        SwingOutcome::Cracked { .. } => vec![(pick_hit, 1.0)],
+        SwingOutcome::BrokeAndDroppedOre => vec![
+            (pick_hit, KILLING_BLOW_HIT_GAIN),
+            (node_break, 1.0),
+            ("node_burst", 1.0),
+        ],
+        _ => Vec::new(),
     }
 }
 

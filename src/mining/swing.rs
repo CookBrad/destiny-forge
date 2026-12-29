@@ -31,6 +31,7 @@ pub struct PickaxeSwing {
 #[derive(Event)]
 pub struct PickaxeSwingLanded {
     pub target_node: Entity,
+    pub animation_frame: usize,
 }
 
 pub fn swing_progress(swing: &PickaxeSwing) -> f32 {
@@ -74,6 +75,7 @@ pub fn animate_pickaxe_swing(
         if swing.timer.just_finished() {
             landed_swings.send(PickaxeSwingLanded {
                 target_node: swing.target_node,
+                animation_frame: frame,
             });
             commands.entity(swing_entity).try_despawn_recursive();
         }
