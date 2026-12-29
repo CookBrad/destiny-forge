@@ -65,6 +65,7 @@ Gameplay sprite map
   dungeon/environment/floor_ladder.png     — In-house, made by tools/draw_dungeon_environment.py
   dungeon/environment/wall.png             — In-house, made by tools/draw_dungeon_environment.py
   dungeon/environment/wall_panel_1.png, wall_panel_2.png and their _glow files — AI-assisted painted art, disclosed per provenance
+  dungeon/environment/backdrop_mid.png and backdrop_mid_glow.png — AI-assisted painted art, disclosed per provenance
   dungeon/environment/floor_pit.png        — In-house, made by tools/draw_dungeon_environment.py
   dungeon/environment/pit_stake.png        — In-house, made by tools/draw_dungeon_environment.py
   dungeon/environment/pit_lip.png          — In-house, made by tools/draw_dungeon_environment.py

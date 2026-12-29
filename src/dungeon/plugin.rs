@@ -39,6 +39,7 @@ impl Plugin for DungeonPlugin {
                     setup_dungeon,
                     super::backdrop_panels::spawn_wall_panels,
                     init_dungeon_camera,
+                    super::backdrop_mid::spawn_mid_backdrop,
                     |mut next_play: ResMut<NextState<DungeonPlayState>>| {
                         next_play.set(DungeonPlayState::Running);
                     },
@@ -50,6 +51,7 @@ impl Plugin for DungeonPlugin {
                 (
                     cleanup_dungeon.after(DungeonUiTeardown),
                     super::backdrop_panels::remove_wall_panels,
+                    super::backdrop_mid::remove_mid_backdrop,
                     expire_food_buff_after_hunt,
                 ),
             )
@@ -57,6 +59,7 @@ impl Plugin for DungeonPlugin {
                 Update,
                 (
                     super::backdrop_panels::pad_wall_panel_edges,
+                    super::backdrop_mid::pad_mid_backdrop_edges,
                     super::parallax::scroll_parallax_layers,
                     detect_player_death
                         .run_if(in_state(GameState::Dungeon))
@@ -82,6 +85,9 @@ impl Plugin for DungeonPlugin {
                         .run_if(in_state(GameState::Dungeon))
                         .run_if(in_state(DungeonPlayState::Dead)),
                     super::backdrop_panels::respawn_wall_panels_after_retry
+                        .run_if(in_state(GameState::Dungeon))
+                        .after(retry_dungeon),
+                    super::backdrop_mid::respawn_mid_backdrop_after_retry
                         .run_if(in_state(GameState::Dungeon))
                         .after(retry_dungeon),
                 ),
