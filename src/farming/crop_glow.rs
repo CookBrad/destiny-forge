@@ -1,5 +1,4 @@
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 
 use crate::core::Season;
 use crate::graphics::painted_sprites::PaintedSprites;
@@ -14,7 +13,11 @@ const PULSE_FRAME_COUNT: usize = 4;
 type CropGlowLayer<'w, 's> = Query<
     'w,
     's,
-    (&'static mut Sprite, &'static mut Visibility),
+    (
+        &'static mut Sprite,
+        &'static mut Transform,
+        &'static mut Visibility,
+    ),
     (With<CropGlow>, Without<CropPlantSprite>),
 >;
 
@@ -23,8 +26,9 @@ pub(crate) fn show_crop_glow(
     painted: Option<Res<PaintedSprites>>,
     season: Option<Res<Season>>,
     plots: Query<(&CropPlot, &Children), With<CropSoilSprite>>,
+    images: Res<Assets<Image>>,
     mut pulses: Query<&mut CropPulse>,
-    mut plants: Query<&mut Sprite, (With<CropPlantSprite>, Without<CropGlow>)>,
+    mut plants: Query<(&mut Sprite, &mut Transform), (With<CropPlantSprite>, Without<CropGlow>)>,
     mut glows: CropGlowLayer,
 ) {
     let (Some(painted), Some(season)) = (painted.as_deref(), season.as_deref()) else {
@@ -42,17 +46,28 @@ pub(crate) fn show_crop_glow(
                 };
                 let set_id = crop_set_id(crop, *season, stage_name);
                 if ready {
-                    if let Ok(mut sprite) = plants.get_mut(child) {
+                    if let Ok((mut sprite, mut transform)) = plants.get_mut(child) {
                         painted.paint_sprite(&mut sprite, &set_id, frame);
-                        sprite.anchor = Anchor::BottomCenter;
+                        super::crop_sprites::center_crop_on_its_tile(
+                            &mut sprite,
+                            &mut transform,
+                            &images,
+                        );
                     }
                 }
-                if let Ok((mut sprite, mut visibility)) = glows.get_mut(child) {
+                let plant_anchor = children
+                    .iter()
+                    .find_map(|sibling| plants.get(*sibling).ok().map(|(plant, _)| plant.anchor));
+                if let Ok((mut sprite, mut transform, mut visibility)) = glows.get_mut(child) {
                     painted.paint_sprite(&mut sprite, &format!("{set_id}_glow"), frame);
-                    sprite.anchor = Anchor::BottomCenter;
+                    if let Some(anchor) = plant_anchor {
+                        sprite.anchor = anchor;
+                    }
+                    transform.translation.x = 0.0;
+                    transform.translation.y = 0.0;
                     *visibility = Visibility::Visible;
                 }
-            } else if let Ok((_, mut visibility)) = glows.get_mut(child) {
+            } else if let Ok((_, _, mut visibility)) = glows.get_mut(child) {
                 *visibility = Visibility::Hidden;
             }
         }
@@ -166,7 +181,8 @@ mod tests {
             app.world().entity(glow).get::<Visibility>().copied(),
             Some(Visibility::Visible)
         );
-        app.world_mut().get_mut::<CropPlot>(soil).unwrap().stage = PlotStage::Tilled { empty_nights: 0 };
+        app.world_mut().get_mut::<CropPlot>(soil).unwrap().stage =
+            PlotStage::Tilled { empty_nights: 0 };
         app.update();
         assert_eq!(
             app.world().entity(glow).get::<Visibility>().copied(),
@@ -235,7 +251,10 @@ mod tests {
     fn the_glow_follows_overnight_growth_and_stays_put_when_watered() {
         for crop in [CropKind::Turnip, CropKind::Potato] {
             let mut app = glow_app(Season::Spring);
-            let (soil, _, glow) = spawn_plot(&mut app, plant_plot(PlotStage::Tilled { empty_nights: 0 }, crop).0);
+            let (soil, _, glow) = spawn_plot(
+                &mut app,
+                plant_plot(PlotStage::Tilled { empty_nights: 0 }, crop).0,
+            );
             let mut stage = plant_plot(PlotStage::Tilled { empty_nights: 0 }, crop).0;
             let mut glowed = Vec::new();
             while let PlotStage::Growing { days, .. } = stage {
@@ -269,12 +288,7 @@ mod tests {
         }
     }
 
-    fn glow_path_for_stage(
-        app: &mut App,
-        soil: Entity,
-        glow: Entity,
-        stage: PlotStage,
-    ) -> String {
+    fn glow_path_for_stage(app: &mut App, soil: Entity, glow: Entity, stage: PlotStage) -> String {
         app.world_mut().get_mut::<CropPlot>(soil).unwrap().stage = stage;
         app.update();
         let image = app
