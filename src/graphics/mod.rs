@@ -1,4 +1,5 @@
 mod camera;
+pub(crate) mod environment_registry;
 pub(crate) mod painted_sprites;
 mod plugin;
 pub(crate) mod sprite_registry;
