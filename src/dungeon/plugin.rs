@@ -53,9 +53,12 @@ impl Plugin for DungeonPlugin {
             )
             .add_systems(
                 Update,
-                detect_player_death
-                    .run_if(in_state(GameState::Dungeon))
-                    .run_if(in_state(DungeonPlayState::Running)),
+                (
+                    super::parallax::scroll_parallax_layers,
+                    detect_player_death
+                        .run_if(in_state(GameState::Dungeon))
+                        .run_if(in_state(DungeonPlayState::Running)),
+                ),
             )
             .add_systems(
                 Update,

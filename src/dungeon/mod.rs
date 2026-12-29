@@ -1,4 +1,5 @@
 mod animation;
+mod parallax;
 mod boss;
 pub mod carve;
 mod carve_loot;

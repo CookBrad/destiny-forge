@@ -24,6 +24,7 @@ pub(crate) struct EnvironmentSetRecord {
     pub(crate) source_scale: f32,
     pub(crate) filter: Option<EnvironmentFilter>,
     pub(crate) mipmaps: Option<bool>,
+    pub(crate) parallax: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -64,6 +65,10 @@ impl EnvironmentSetRecord {
 
     pub(crate) fn uses_mipmaps(&self) -> bool {
         self.mipmaps.unwrap_or(true)
+    }
+
+    pub(crate) fn parallax_factor(&self) -> f32 {
+        self.parallax.unwrap_or(1.0)
     }
 }
 
