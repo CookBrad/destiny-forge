@@ -106,6 +106,12 @@ Audio
   License: CC0 1.0 (public domain)
   Used for: player charge and whirlwind whoosh effects
 
+  audio/sfx/mining/*.ogg — In-house original mining sound effects (10 files)
+  Author: Destiny Forge (procedural synthesis, assets/source/audio/generate_mining_sfx.py)
+  License: In-house original asset
+  Provenance: assets/source/audio/PROVENANCE.md
+  Used for: pickaxe hits, clanks, node breaks, bursts and ladder climbing
+
 UI
 --
 
