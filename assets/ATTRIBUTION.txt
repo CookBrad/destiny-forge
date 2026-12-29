@@ -122,3 +122,9 @@ Dawnlike
   URL: https://opengameart.org/content/dawnlike-16x16-universal-rogue-like-tile-set-v181
   License: CC-BY 4.0
   Used for: overworld farm animals (overworld/animals/quadraped.png)
+
+Homestead audio
+---------------
+
+  audio/music/homestead_spring_day.ogg — In-house procedural synthesis. Author: Destiny Forge. License: In-house original asset. Provenance: assets/source/audio/PROVENANCE.md
+  audio/music/homestead_evening.ogg — In-house procedural synthesis. Author: Destiny Forge. License: In-house original asset. Provenance: assets/source/audio/PROVENANCE.md
