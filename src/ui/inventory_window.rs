@@ -42,6 +42,14 @@ pub fn inventory_window_open(open: Res<InventoryWindowOpen>) -> bool {
     open.0
 }
 
+pub(crate) fn inventory_panel_contains(window: &Window, cursor: Vec2) -> bool {
+    let top = (window.height() - PANEL_HEIGHT) * 0.5;
+    cursor.x >= PANEL_SCREEN_MARGIN
+        && cursor.x < PANEL_SCREEN_MARGIN + PANEL_WIDTH
+        && cursor.y >= top
+        && cursor.y < top + PANEL_HEIGHT
+}
+
 #[derive(Component)]
 pub struct InventoryWindow;
 
