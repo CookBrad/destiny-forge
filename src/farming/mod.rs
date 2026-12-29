@@ -12,7 +12,7 @@ mod persist;
 mod plots;
 mod plugin;
 mod select_action_bar_slot;
-mod soil_blend;
+mod narrow_soil;
 mod target_highlight;
 mod tools;
 mod use_tool;
