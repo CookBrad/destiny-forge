@@ -760,9 +760,6 @@ mod tests {
             soil: blank.clone(),
             roof: blank.clone(),
             grid_line: blank.clone(),
-            forge_furnace: blank.clone(),
-            forge_workbench: blank.clone(),
-            forge_anvil: blank.clone(),
             player: HomesteadPlayerFrames {
                 idle: std::array::from_fn(|_| Handle::default()),
                 walk: std::array::from_fn(|_| Handle::default()),
