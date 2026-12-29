@@ -120,6 +120,7 @@ pub(super) fn update_action_bar_drag_ghost(
         .as_deref()
         .and_then(|icons| icons.for_material(material))
         .cloned();
+    let previous = drag.ghost;
     place_action_bar_drag_ghost(
         &mut commands,
         &mut drag,
@@ -128,6 +129,13 @@ pub(super) fn update_action_bar_drag_ghost(
         painted,
         cursor,
     );
+    if previous != drag.ghost {
+        if let Some(ghost) = drag.ghost {
+            commands
+                .entity(ghost)
+                .insert(crate::ui::ItemIconSource::Drag(inventory_index));
+        }
+    }
 }
 
 fn dragged_inventory_slot(drag: &ActionBarDrag, action_bar: &ActionBar) -> Option<usize> {
@@ -1061,6 +1069,34 @@ mod tests {
         let (image, children) = ghost_art(&mut app);
         assert!(image.is_none());
         assert_eq!(children, 1);
+    }
+
+    #[test]
+    fn every_painted_item_appears_on_its_drag_ghost() {
+        let entries: Vec<_> = crate::ui::item_icons::parse_icon_index().icons.into_values().filter(|entry| entry.material.is_some()).collect();
+        assert!(!entries.is_empty());
+        for entry in entries {
+            let mut app = app_with_painted_icons();
+            put_stack(&mut app, 3, entry.material.unwrap(), 1);
+            app.world_mut().resource_mut::<Inventory>().slots[3].quality = crate::items::quality::ItemQuality::Gold;
+            app.add_systems(PostUpdate, crate::ui::item_icons::paint_item_decorations);
+            start_drag(&mut app, 3, Vec2::new(100.0, 80.0));
+            let (image, _) = ghost_art(&mut app);
+            let image = image.expect("painted drag ghost");
+            let atlas = image.image.path().unwrap().path().to_str().unwrap().to_string();
+            assert_eq!(atlas, format!("ui/icons/{}.png", entry.atlas));
+            assert_eq!(image.rect, Some(entry.rect()));
+            let world = app.world_mut();
+            let mut children = world.query_filtered::<&Children, With<ActionBarDragGhost>>();
+            let ids: Vec<Entity> = children.single(world).iter().copied().collect();
+            let mut decorated: Vec<String> = ids.iter().filter_map(|id| world.get::<ImageNode>(*id)).map(|image| image.image.path().unwrap().path().to_str().unwrap().to_string()).collect();
+            decorated.sort();
+            let mut expected = vec!["ui/icons/overlays.png".to_string()];
+            if entry.glow.is_some() {
+                expected.insert(0, format!("ui/icons/{}_glow.png", entry.atlas));
+            }
+            assert_eq!(decorated, expected);
+        }
     }
 
     fn app_with_painted_icons() -> App {
