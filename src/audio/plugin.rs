@@ -34,6 +34,15 @@ impl Plugin for GameAudioPlugin {
                     .run_if(in_state(GameState::Dungeon))
                     .run_if(in_state(DungeonPlayState::Running)),
             );
-        title::build(app);
+        app.init_resource::<title::TitleMenuSoundEffects>()
+            .add_systems(OnEnter(GameState::Title), title::start_title_music)
+            .add_systems(OnExit(GameState::Title), title::fade_out_title_music)
+            .add_systems(Update, title::update_title_music)
+            .add_systems(
+                Update,
+                title::play_title_menu_sound_effects
+                    .before(crate::ui::handle_profile_rename_input)
+                    .run_if(in_state(GameState::Title)),
+            );
     }
 }
