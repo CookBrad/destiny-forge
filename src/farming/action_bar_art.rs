@@ -623,7 +623,7 @@ mod tests {
     }
 
     #[test]
-    fn an_assigned_watering_can_shows_its_icon_and_seeds_show_the_inventory_color_and_label() {
+    fn an_assigned_watering_can_and_assigned_seeds_show_their_painted_icons() {
         let mut app = app_ready_for_the_overworld();
         enter_overworld(&mut app);
         put_stack(&mut app, 11, MaterialId::WateringCan, 1);
@@ -641,15 +641,13 @@ mod tests {
         assert_eq!(image_path(&painted.image.image), "ui/icons/tools.png");
         assert_eq!(painted.image.rect, Some(Rect::new(64.0, 0.0, 128.0, 64.0)));
 
-        let turnip_seed = icon_on_slot(&mut app, 3);
-        assert_eq!(turnip_seed.visibility, Visibility::Visible);
-        assert_eq!(turnip_seed.color, Color::srgb(0.45, 0.55, 0.28));
-        assert_eq!(turnip_seed.label, "T.Sd");
-
-        let potato_seed = icon_on_slot(&mut app, 4);
-        assert_eq!(potato_seed.visibility, Visibility::Visible);
-        assert_eq!(potato_seed.color, Color::srgb(0.55, 0.42, 0.22));
-        assert_eq!(potato_seed.label, "P.Sd");
+        for (slot, x) in [(3, 0.0), (4, 64.0)] {
+            assert_eq!(icon_on_slot(&mut app, slot).visibility, Visibility::Hidden);
+            let seed = hoe_icon_on_slot(&mut app, slot);
+            assert_eq!(seed.visibility, Visibility::Visible);
+            assert_eq!(image_path(&seed.image.image), "ui/icons/seeds.png");
+            assert_eq!(seed.image.rect, Some(Rect::new(x, 0.0, x + 64.0, 64.0)));
+        }
     }
 
     #[test]
@@ -692,12 +690,14 @@ mod tests {
         enter_overworld(&mut app);
         put_stack(&mut app, 12, MaterialId::TurnipSeed, 8);
         assign_held_slot(&mut app, 3, 12);
-        let before = icon_on_slot(&mut app, 3);
+        app.update();
+        let before = hoe_icon_on_slot(&mut app, 3);
         assert_eq!(before.visibility, Visibility::Visible);
-        assert_eq!(before.label, "T.Sd");
+        assert_eq!(image_path(&before.image.image), "ui/icons/seeds.png");
 
         put_stack(&mut app, 12, MaterialId::TurnipSeed, 0);
         app.update();
+        assert_eq!(hoe_icon_on_slot(&mut app, 3).visibility, Visibility::Hidden);
         let icon = icon_on_slot(&mut app, 3);
         assert_eq!(icon.visibility, Visibility::Hidden);
         assert_eq!(icon.color, Color::NONE);

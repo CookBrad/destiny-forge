@@ -18,10 +18,11 @@ pub use plugin::MemoryPlugin;
 pub use profile::{
     rename_profile_on_disk, sanitize_profile_name, ActiveProfile, PlayerProfile, PROFILE_COUNT,
 };
+pub use sections::SavedActionBar;
 pub use settings::GameSettings;
 pub use storage::save_root_display;
 #[cfg(test)]
-pub(crate) use storage::TempSaveRoot;
+pub(crate) use storage::{load_profile, save_profile, TempSaveRoot};
 pub use sync::{
     activate_profile, apply_profile_to_runtime, ProfileApply, ProfileCapture, ProfileSession,
 };
