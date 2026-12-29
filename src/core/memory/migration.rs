@@ -54,6 +54,10 @@ const PROFILE_MIGRATIONS: &[ProfileMigration] = &[
         to_version: 13,
         apply: migrate_profile_to_v13,
     },
+    ProfileMigration {
+        to_version: 14,
+        apply: migrate_profile_to_v14,
+    },
 ];
 
 pub(crate) fn profile_from_ron(text: &str) -> Result<PlayerProfile, String> {
@@ -278,6 +282,20 @@ fn migrate_tilled_stage_to_v13(stage: &mut RonValue) {
             vec![("empty_nights".to_string(), RonValue::Integer(0))],
         );
     }
+}
+
+fn migrate_profile_to_v14(profile: &mut RonValue) {
+    insert_field_if_missing(
+        profile,
+        "action_bar",
+        RonValue::Map(vec![
+            ("selected_slot".to_string(), RonValue::Integer(0)),
+            (
+                "held_inventory_slots".to_string(),
+                RonValue::Tuple((0..8).map(|_| RonValue::Option(None)).collect()),
+            ),
+        ]),
+    );
 }
 
 fn nest_flat_field(profile: &mut RonValue, section: &str, key: &str, fallback: RonValue) {
@@ -861,6 +879,35 @@ mod tests {
     }
 
     #[test]
+    fn version_13_save_loads_with_an_empty_action_bar() {
+        let mut previous = PlayerProfile::default();
+        previous.wallet.gold = 250;
+        previous.action_bar.held_inventory_slots[0] = Some(0);
+        let mut value = parse_ron_value(&ron::to_string(&previous).unwrap()).unwrap();
+        remove_field(&mut value, "action_bar");
+        stamp_profile_version(&mut value, 13);
+
+        let profile = profile_from_ron(&print_ron_value(&value)).unwrap();
+
+        assert_eq!(profile.version, PROFILE_VERSION);
+        assert_eq!(
+            profile.action_bar,
+            super::super::sections::SavedActionBar::default()
+        );
+        assert_eq!(profile.wallet.gold, 250);
+        assert_eq!(profile.inventory, previous.inventory);
+    }
+
+    #[test]
+    fn current_save_without_an_action_bar_does_not_load() {
+        let profile = PlayerProfile::default();
+        let mut value = parse_ron_value(&ron::to_string(&profile).unwrap()).unwrap();
+        remove_field(&mut value, "action_bar");
+
+        assert!(profile_from_ron(&print_ron_value(&value)).is_err());
+    }
+
+    #[test]
     fn version_12_migration_nests_depleted_ore_nodes() {
         let mut value = parse_ron_value("(version:11,depleted_ore_node_ids:[3,9])").unwrap();
         migrate_profile_to_v12(&mut value);
@@ -1027,6 +1074,7 @@ mod tests {
         assert_eq!(loaded.homestead, expected.homestead);
         assert_eq!(loaded.mine.depleted_ore_node_ids, expected.mine.depleted_ore_node_ids);
         assert_eq!(loaded.wallet, expected.wallet);
+        assert_eq!(loaded.action_bar, expected.action_bar);
         assert_eq!(loaded.settings, expected.settings);
     }
 }

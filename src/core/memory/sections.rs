@@ -18,6 +18,12 @@ impl Default for HomesteadSave {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedActionBar {
+    pub selected_slot: usize,
+    pub held_inventory_slots: [Option<usize>; 8],
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MineSave {
     pub depleted_ore_node_ids: Vec<u16>,
@@ -50,6 +56,30 @@ mod tests {
     fn a_homestead_save_rejects_a_missing_tool_energy() {
         let error = ron::from_str::<HomesteadSave>("(crop_plots:[])").unwrap_err();
         assert!(error.to_string().contains("tool_energy"));
+    }
+
+    #[test]
+    fn saved_action_bar_round_trips_all_eight_slots_and_the_selected_slot() {
+        use super::super::migration::profile_from_ron;
+        use super::super::profile::PlayerProfile;
+
+        let mut profile = PlayerProfile::default();
+        profile.action_bar = SavedActionBar {
+            selected_slot: 5,
+            held_inventory_slots: [Some(0), Some(1), None, Some(3), Some(4), None, Some(31), None],
+        };
+        let encoded = ron::to_string(&profile).unwrap();
+        let loaded = profile_from_ron(&encoded).unwrap();
+        assert_eq!(loaded.action_bar, profile.action_bar);
+        assert_eq!(loaded.inventory, profile.inventory);
+    }
+
+    #[test]
+    fn saved_action_bar_rejects_a_missing_slot() {
+        let error = ron::from_str::<SavedActionBar>(
+            "(selected_slot:0,held_inventory_slots:(None,None,None,None,None,None,None))",
+        );
+        assert!(error.is_err());
     }
 
     #[test]

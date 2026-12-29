@@ -93,11 +93,19 @@ pub(super) struct ProfileRun<'w> {
     global: ResMut<'w, GameSettings>,
     profile_dirty: ResMut<'w, ProfileDirty>,
     autosave_block: ResMut<'w, ProfileAutosaveBlock>,
+    action_bar: Option<ResMut<'w, crate::farming::ActionBar>>,
+    equipped_tool: Option<ResMut<'w, crate::farming::EquippedTool>>,
 }
 
 pub fn begin_profile_run(index: u8, run: &mut ProfileRun) -> bool {
     if run.autosave_block.is_blocked(index) {
         return false;
+    }
+    if let Some(action_bar) = run.action_bar.as_deref() {
+        let action_bar = *action_bar;
+        if crate::farming::capture_action_bar(action_bar, &mut run.profile) {
+            run.profile_dirty.mark();
+        }
     }
     let switched = activate_profile(
         index,
@@ -137,6 +145,13 @@ pub fn begin_profile_run(index: u8, run: &mut ProfileRun) -> bool {
             wallet: &mut run.wallet,
         },
     );
+    if let Some(action_bar) = run.action_bar.as_deref_mut() {
+        crate::farming::restore_action_bar(
+            &run.profile,
+            action_bar,
+            run.equipped_tool.as_deref_mut(),
+        );
+    }
     true
 }
 
@@ -164,6 +179,46 @@ mod tests {
         let wallet = app.world().resource::<Wallet>();
         assert_eq!(wallet.gold, 18);
         assert_eq!(wallet.sparks.amount(), 5);
+    }
+
+    #[test]
+    fn switching_profiles_saves_the_previous_action_bar_and_restores_the_next_one() {
+        let _root = crate::core::TempSaveRoot::acquire();
+        let second = PlayerProfile {
+            action_bar: crate::core::SavedActionBar {
+                selected_slot: 6,
+                held_inventory_slots: [None, None, None, None, None, None, Some(2), None],
+            },
+            ..PlayerProfile::default()
+        };
+        crate::core::save_profile(1, &second).unwrap();
+        let mut app = open_profile_run_app(PlayerProfile::default(), Wallet::default());
+        app.init_resource::<crate::farming::ActionBar>()
+            .init_resource::<crate::farming::EquippedTool>()
+            .add_systems(Update, start_second_profile);
+        app.world_mut()
+            .resource_mut::<crate::farming::ActionBar>()
+            .assign_held_inventory_slot(0, 0)
+            .unwrap();
+        app.update();
+
+        assert!(app.world().resource::<StartResult>().0);
+        assert_eq!(
+            app.world()
+                .resource::<crate::farming::ActionBar>()
+                .to_saved(),
+            second.action_bar
+        );
+        assert_eq!(
+            app.world().resource::<crate::farming::EquippedTool>().0,
+            crate::farming::HomesteadTool::Pickaxe
+        );
+        let first = crate::core::load_profile(0).unwrap();
+        assert_eq!(first.action_bar.held_inventory_slots[0], Some(0));
+    }
+
+    fn start_second_profile(mut run: ProfileRun, mut result: ResMut<StartResult>) {
+        result.0 = begin_profile_run(1, &mut run);
     }
 
     #[test]

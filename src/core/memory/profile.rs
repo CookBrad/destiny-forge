@@ -5,11 +5,11 @@ use crate::items::Inventory;
 use crate::player::{Loadout, Wallet, WorldProgress};
 
 use super::header::SaveHeader;
-use super::sections::{HomesteadSave, MineSave};
+use super::sections::{HomesteadSave, MineSave, SavedActionBar};
 use super::settings::ProfileSettings;
 
 pub const PROFILE_COUNT: u8 = 3;
-pub const PROFILE_VERSION: u32 = 13;
+pub const PROFILE_VERSION: u32 = 14;
 pub const MAX_PROFILE_NAME_LEN: usize = 24;
 
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -31,6 +31,7 @@ pub struct PlayerProfile {
     pub homestead: HomesteadSave,
     pub mine: MineSave,
     pub wallet: Wallet,
+    pub action_bar: SavedActionBar,
     #[serde(default)]
     pub settings: ProfileSettings,
     #[serde(skip)]
@@ -48,6 +49,7 @@ impl Default for PlayerProfile {
             homestead: HomesteadSave::default(),
             mine: MineSave::default(),
             wallet: Wallet::default(),
+            action_bar: SavedActionBar::default(),
             settings: ProfileSettings::default(),
             playtime_fraction: 0.0,
         }
