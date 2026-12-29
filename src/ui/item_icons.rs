@@ -417,6 +417,38 @@ mod tests {
         }
     }
 
+    #[test]
+    fn seeds_show_their_painted_icons_and_glow_in_inventory_and_action_bar() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_resource::<Inventory>()
+            .init_resource::<ActionBar>()
+            .add_systems(PreStartup, load_item_icons)
+            .add_systems(PostUpdate, (paint_item_icons, paint_item_decorations).chain());
+        app.world_mut().resource_mut::<ActionBar>().assign_held_inventory_slot(0, 0).unwrap();
+        app.update();
+        let world = app.world_mut();
+        let inventory_icon = world.spawn((ItemIconLayer::Inventory, Node::default(), ImageNode::default())).id();
+        world.spawn(ItemIconSource::Inventory(0)).add_child(inventory_icon);
+        let bar_icon = world.spawn((ItemIconLayer::ActionBarPainted, Node::default(), ImageNode::default(), Visibility::Hidden)).id();
+        world.spawn(ItemIconSource::ActionBar(0)).add_child(bar_icon);
+
+        for (material, x) in [(MaterialId::TurnipSeed, 0.0), (MaterialId::PotatoSeed, 64.0)] {
+            let mut inventory = app.world_mut().resource_mut::<Inventory>();
+            inventory.slots[0].material = Some(material);
+            inventory.slots[0].count = 2;
+            app.update();
+            let rect = Some(Rect::new(x, 0.0, x + 64.0, 64.0));
+            for entity in [inventory_icon, bar_icon] {
+                let image = app.world().get::<ImageNode>(entity).unwrap();
+                assert_eq!(image.image.path().unwrap().path(), std::path::Path::new("ui/icons/seeds.png"));
+                assert_eq!(image.rect, rect);
+                assert_eq!(visible_decorations(&app, entity), vec![("ui/icons/seeds_glow.png".to_string(), rect)]);
+            }
+        }
+    }
+
     fn visible_decorations(app: &App, parent: Entity) -> Vec<(String, Option<Rect>)> {
         let world = app.world();
         world.get::<Children>(parent).into_iter().flatten().filter_map(|child| {
