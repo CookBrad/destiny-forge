@@ -246,7 +246,7 @@ fn pad_panel_layer(
     }
 }
 
-fn padded_panel_rect(source: &Image, padding: u32) -> Rect {
+pub(crate) fn padded_panel_rect(source: &Image, padding: u32) -> Rect {
     let size = source.size();
     Rect::new(
         padding as f32,
@@ -256,7 +256,7 @@ fn padded_panel_rect(source: &Image, padding: u32) -> Rect {
     )
 }
 
-fn padded_panel_image(source: &Image, left: &Image, right: &Image, padding: u32) -> Image {
+pub(crate) fn padded_panel_image(source: &Image, left: &Image, right: &Image, padding: u32) -> Image {
     let size = source.size();
     let width = size.x + padding * 2;
     let height = size.y + padding * 2;
