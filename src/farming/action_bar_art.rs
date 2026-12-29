@@ -3,43 +3,32 @@ use bevy::prelude::*;
 use bevy::ui::widget::{ImageNode, NodeImageMode};
 
 use crate::items::{Inventory, MaterialId};
+use crate::ui::inventory_art::load_linear_image;
 use crate::ui::inventory_window::material_visual;
 
 use super::action_bar::ACTION_BAR_SLOT_COUNT;
 use super::ActionBar;
 
-const FRAME_IMAGE_PATH: &str = "ui/action_bar/frame.png";
-const HIGHLIGHT_IMAGE_PATH: &str = "ui/action_bar/highlight.png";
-const SLOT_IMAGE_PATHS: [&str; ACTION_BAR_SLOT_COUNT] = [
-    "ui/action_bar/slot_1.png",
-    "ui/action_bar/slot_2.png",
-    "ui/action_bar/slot_3.png",
-    "ui/action_bar/slot_4.png",
-    "ui/action_bar/slot_5.png",
-    "ui/action_bar/slot_6.png",
-    "ui/action_bar/slot_7.png",
-    "ui/action_bar/slot_8.png",
-];
-const FRAME_WIDTH: f32 = 498.0;
+const FRAME_IMAGE_PATH: &str = "ui/inventory/hotbar.png";
+const HIGHLIGHT_IMAGE_PATH: &str = "ui/inventory/slot_selected.png";
+const SLOT_IMAGE_PATH: &str = "ui/inventory/slot.png";
+const FRAME_WIDTH: f32 = 538.0;
 const FRAME_HEIGHT: f32 = 78.0;
 const SLOT_SIZE: f32 = 54.0;
-const SLOT_ORIGIN_LEFT: f32 = 12.0;
+const SLOT_ORIGIN_LEFT: f32 = 32.0;
 const SLOT_ORIGIN_TOP: f32 = 12.0;
 const SLOT_STRIDE: f32 = 60.0;
 const BAR_EDGE_MARGIN: f32 = 14.0;
 
 pub(super) fn load_action_bar_art(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.insert_resource(ActionBarArt {
-        frame: asset_server.load(FRAME_IMAGE_PATH),
-        highlight: asset_server.load(HIGHLIGHT_IMAGE_PATH),
-        slots: load_slot_images(&asset_server),
+        frame: load_linear_image(&asset_server, FRAME_IMAGE_PATH),
+        highlight: load_linear_image(&asset_server, HIGHLIGHT_IMAGE_PATH),
+        slots: std::array::from_fn(|_| load_linear_image(&asset_server, SLOT_IMAGE_PATH)),
         hoe_icon: asset_server.load("ui/tools/hoe_t1.png"),
     });
 }
 
-fn load_slot_images(asset_server: &AssetServer) -> [Handle<Image>; ACTION_BAR_SLOT_COUNT] {
-    SLOT_IMAGE_PATHS.map(|path| asset_server.load(path))
-}
 
 pub(super) fn setup_action_bar_hud(
     mut commands: Commands,
@@ -115,6 +104,7 @@ fn spawn_action_bar_slots(
                     });
                 slot.spawn(hoe_icon(art, hoe_icon_visibility(material, count)));
                 slot.spawn(stack_count_label(stack_count_text(material, count)));
+                slot.spawn((Text::new((slot_index + 1).to_string()), TextFont { font_size: 11.0, ..default() }, TextColor(Color::srgb(0.98, 0.95, 0.85)), Node { position_type: PositionType::Absolute, left: Val::Px(4.0), top: Val::Px(2.0), ..default() }));
             });
     }
 }
@@ -415,8 +405,8 @@ mod tests {
     use crate::farming::{ActionBar, ActionBarSlotOutOfRange};
     use crate::items::{Inventory, MaterialId};
 
-    const FRAME_IMAGE_PATH: &str = "ui/action_bar/frame.png";
-    const HIGHLIGHT_IMAGE_PATH: &str = "ui/action_bar/highlight.png";
+    const FRAME_IMAGE_PATH: &str = "ui/inventory/hotbar.png";
+    const HIGHLIGHT_IMAGE_PATH: &str = "ui/inventory/slot_selected.png";
 
     #[test]
     fn the_title_screen_does_not_load_or_show_the_action_bar_frame() {
@@ -446,7 +436,7 @@ mod tests {
 
         let frame = action_bar_frame_node(&mut app);
         assert_eq!(frame.position_type, PositionType::Relative);
-        assert_eq!(frame.width, Val::Px(498.0));
+        assert_eq!(frame.width, Val::Px(538.0));
         assert_eq!(frame.height, Val::Px(78.0));
         assert_eq!(frame.flex_shrink, 0.0);
 
@@ -908,7 +898,7 @@ mod tests {
     fn assert_slot_at_native_offset(app: &mut App, slot_index: usize) {
         let loaded_slot = app.world().resource::<ActionBarArt>().slots[slot_index].clone();
         assert_eq!(image_path(&loaded_slot), slot_image_path(slot_index));
-        let placed = slot_row(app, &loaded_slot);
+        let placed = slot_row(app, slot_index);
         assert_eq!(placed.image.image, loaded_slot);
         assert_piece_on_slot(app, &placed, slot_index);
     }
@@ -935,16 +925,18 @@ mod tests {
         assert_eq!(placed.parent, frame_entity(app));
     }
 
-    fn slot_row(app: &mut App, loaded_slot: &Handle<Image>) -> PlacedPiece {
+    fn slot_row(app: &mut App, slot_index: usize) -> PlacedPiece {
         let mut slots = app.world_mut().query_filtered::<(
             &ImageNode,
             &Node,
             &BackgroundColor,
             &Parent,
+            &ActionBarSlotIndex,
         ), With<ActionBarSlotImage>>();
         slots
             .iter(app.world())
-            .find(|(image, _, _, _)| image.image == *loaded_slot)
+            .find(|(_, _, _, _, index)| index.0 == slot_index)
+            .map(|(image, node, background, parent, _)| (image, node, background, parent))
             .map(|(image, node, background, parent)| PlacedPiece {
                 image: image.clone(),
                 node: node.clone(),
@@ -1020,12 +1012,12 @@ mod tests {
         app.update();
     }
 
-    fn slot_image_path(slot_index: usize) -> String {
-        format!("ui/action_bar/slot_{}.png", slot_index + 1)
+    fn slot_image_path(_slot_index: usize) -> String {
+        "ui/inventory/slot.png".to_string()
     }
 
     fn native_slot_left(slot_index: usize) -> Val {
-        Val::Px(12.0 + slot_index as f32 * 60.0)
+        Val::Px(32.0 + slot_index as f32 * 60.0)
     }
 
     fn native_slot_top() -> Val {

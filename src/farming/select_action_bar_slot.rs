@@ -205,10 +205,10 @@ mod tests {
     }
 
     fn bottom_slot_center(slot_index: usize) -> Vec2 {
-        let frame_width = 498.0;
+        let frame_width = 538.0;
         let frame_height = 78.0;
         let slot_size = 54.0;
-        let slot_origin_left = 12.0;
+        let slot_origin_left = 32.0;
         let slot_origin_top = 12.0;
         let slot_stride = 60.0;
         let edge_margin = 14.0;
