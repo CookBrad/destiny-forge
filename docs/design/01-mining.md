@@ -119,7 +119,7 @@ Art conventions for this doc (see README §Art conventions):
 
 | # | Set | Files | Frames | Canvas | Facing | Timing | Loop | Hit/trigger frame | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| C1 | Pickaxe swing T1 copper | `dwarf_m_pickaxe_swing_f0..3` (**exists**) | 4 | 48×60 | R (+flip) | 0.075 s ×4 = 0.30 s | no | f2 | shipped; keep |
+| C1 | Pickaxe swing T1 copper | `dwarf_m_pickaxe_swing_f0..3` (**exists**) | 4 | 48×60 | R (+flip) | 0.075 s ×4 = 0.30 s | no | f3 | shipped; keep |
 | C2 | Pickaxe swing T2 iron | `dwarf_m_pickaxe_t2_swing_f0..3` | 4 | 48×60 | R | 0.075 ×4 | no | f2 | new frames with an iron-head palette and wider pick head; do not tint T1 |
 | C3 | Pickaxe swing T3 brasswork | `..._t3_swing_f0..3` | 4 | 48×60 | R | 0.0675 ×4 = 0.27 | no | f2 | brass head + gear hub on the handle |
 | C4 | Pickaxe swing T4 aether | `..._t4_swing_f0..3` | 4 | 48×60 | R | 0.0625 ×4 = 0.25 | no | f2 | crystal head with a 1-px glow edge |
@@ -143,6 +143,8 @@ Art conventions for this doc (see README §Art conventions):
 | C22 | Geode crack (Geode Press) | `dwarf_m_press_f0..3` | 4 | 32×32 | R | 0.1 ×4 | no | f3 | lever pull |
 | C23 | Shaft fall | `dwarf_m_fall_f0..2` | 3 | 16×32 | front | 0.08 ×3, then screen fade | no | — | |
 | C24 | Surface forage pluck (herb/fossil) | `dwarf_m_forage_f0..3` | 4 | 24×28 | R | 0.08 ×4 | no | f2 | crouch dig; the farming harvest pull is a separate, heavier set (FRM) |
+
+The legacy `dwarf_m_pickaxe_swing` strip makes contact on f3, which is what the game uses now. The painted Nordic `hero_pickaxe_swing` strip makes contact on f2, and the strip-swap [GAME] ticket moves the damage and the pick_hit cue to f2 together.
 
 Character total: **24 sets, about 130 frames** (C2–C6 and the C7–C9 tier variants make up most of it).
 

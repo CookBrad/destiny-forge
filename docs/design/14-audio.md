@@ -60,7 +60,9 @@ Audio-facing visuals: frame-synced cue bindings plus drawn accessibility/visual 
 | --- | --- | --- |
 | Dwarf walk/run (exists, 4 frames) | f1, f3 | footstep by surface |
 | Hunter run (exists, 8 frames cells 1–8) | cells 2, 6 | footstep by surface |
-| Pickaxe swing C1–C6 (01) | f2 | pick_hit_* or pick_clank |
+| Legacy pickaxe swing `dwarf_m_pickaxe_swing` (C1, 01) | f3 | pick_hit_* or pick_clank |
+| Painted Nordic pickaxe swing `hero_pickaxe_swing` | f2 | pick_hit_* or pick_clank |
+| Pickaxe swing C2–C6 (01) | f2 | pick_hit_* or pick_clank |
 | Hoe F1/F2 (02) | f2 | hoe_till |
 | Watering F4/F5 (02) | f3–f5 | water_pour loop |
 | Cast FS2 (03) | f2 | cast_whoosh |
@@ -73,6 +75,8 @@ Audio-facing visuals: frame-synced cue bindings plus drawn accessibility/visual 
 | NPC talk (08) | each typed character | voice blip |
 | Eat (PR #96, 4 frames order 0,1,2,3,2,3) | f2 | munch |
 | Sleep D1 (11) | f3 | blanket rustle |
+
+The legacy `dwarf_m_pickaxe_swing` strip makes contact on f3, which is what the game uses now. The painted Nordic `hero_pickaxe_swing` strip makes contact on f2, and the strip-swap [GAME] ticket moves the damage and the pick_hit cue to f2 together.
 
 ### 5.2 Drawn audio visuals
 
