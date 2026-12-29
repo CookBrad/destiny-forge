@@ -10,5 +10,15 @@
             mipmaps: true,
             parallax: 1.0,
         ),
+        (
+            set_id: "dungeon_floor1_backdrop_mid",
+            frames: ["dungeon/environment/backdrop_mid.png"],
+            glow: "dungeon/environment/backdrop_mid_glow.png",
+            cell: (2048, 2048),
+            source_scale: 0.125,
+            filter: Linear,
+            mipmaps: true,
+            parallax: 0.6,
+        ),
     ],
 )
