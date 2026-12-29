@@ -147,7 +147,7 @@ fn spawn_header(parent: &mut ChildBuilder<'_>) {
         .spawn((
             Node {
                 width: Val::Percent(100.0),
-                height: Val::Px(34.0),
+                height: Val::Px(54.0),
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
@@ -160,7 +160,13 @@ fn spawn_header(parent: &mut ChildBuilder<'_>) {
         ))
         .with_children(|header| {
             header.spawn((
+                super::item_icons::ForgeStationIcon,
+                bevy::ui::widget::ImageNode::default(),
+                Node { width: Val::Px(48.0), height: Val::Px(48.0), margin: UiRect::right(Val::Px(8.0)), ..default() },
+            ));
+            header.spawn((
                 Text::new("The Forge"),
+                Node { flex_grow: 1.0, ..default() },
                 TextFont {
                     font_size: 22.0,
                     ..default()

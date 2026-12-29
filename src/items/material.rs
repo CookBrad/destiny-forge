@@ -25,6 +25,7 @@ pub enum MaterialId {
     PickaxeTier1,
     PickaxeTier2,
     Axe,
+    Bread,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -74,6 +75,7 @@ impl MaterialId {
             Self::PickaxeTier1 => "Copper Pickaxe",
             Self::PickaxeTier2 => "Iron Pickaxe",
             Self::Axe => "Axe",
+            Self::Bread => "Bread",
         }
     }
 
@@ -84,7 +86,7 @@ impl MaterialId {
             }
             Self::TurnipSeed | Self::PotatoSeed => ItemCategory::Seed,
             Self::Turnip | Self::Potato => ItemCategory::Crop,
-            Self::RoastTurnip | Self::PotatoStew => ItemCategory::Food,
+            Self::RoastTurnip | Self::PotatoStew | Self::Bread => ItemCategory::Food,
             Self::IronScrap | Self::CopperOre | Self::IronOre => ItemCategory::Ore,
             Self::SlimeGel
             | Self::SlimeCore
@@ -119,6 +121,7 @@ impl MaterialId {
             Self::PickaxeTier1 => "Mines copper ore nodes.",
             Self::PickaxeTier2 => "Mines copper and iron ore nodes.",
             Self::Axe => "Turns empty tilled soil back into untilled soil.",
+            Self::Bread => "A warm, crusty loaf baked by the longhouse hearth.",
         }
     }
 }

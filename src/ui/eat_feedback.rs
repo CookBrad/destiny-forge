@@ -111,6 +111,9 @@ pub fn cleanup_eat_feedback_popup(
 }
 
 fn eat_popup_text(food: MaterialId, loadout: &Loadout) -> String {
+    if let Some(energy) = food.energy_restored_by_eating() {
+        return format!("Ate {}!  Restores {energy:.0} energy", food.display_name());
+    }
     format!(
         "Ate {}!  {}",
         food.display_name(),
