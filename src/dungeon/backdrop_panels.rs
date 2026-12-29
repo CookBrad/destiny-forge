@@ -24,6 +24,12 @@ pub(crate) struct WallPanels {
 
 struct WallPanel {
     source: Handle<Image>,
+    glow: Option<Handle<Image>>,
+}
+
+#[derive(Component)]
+pub(crate) struct WallPanelGlow {
+    panel: usize,
 }
 
 #[derive(Component)]
@@ -85,9 +91,12 @@ pub(crate) fn spawn_wall_panels(
     let panels: Vec<WallPanel> = set
         .frames
         .iter()
-        .map(|path| {
+        .enumerate()
+        .map(|(index, path)| {
             let source = environment.load(&asset_server, set, path);
-            WallPanel { source }
+            let glow = panel_glow_path(set, index)
+                .map(|glow_path| environment.load(&asset_server, set, glow_path));
+            WallPanel { source, glow }
         })
         .collect();
     let camera_x = camera_x_or_view_center(&camera, layout.floor.width_pixels());
@@ -102,6 +111,14 @@ pub(crate) fn spawn_wall_panels(
         panels,
         padded: false,
     });
+}
+
+fn panel_glow_path(set: &EnvironmentSetRecord, index: usize) -> Option<&str> {
+    let glow_frames = set.glow_frames.as_ref()?;
+    if glow_frames.len() != set.frames.len() {
+        return None;
+    }
+    glow_frames.get(index).map(String::as_str)
 }
 
 fn camera_x_or_view_center(camera: &Query<&Transform, With<Camera2d>>, floor_width: f32) -> f32 {
@@ -131,7 +148,7 @@ fn spawn_panel_grid(
                 (WALL_BOTTOM_Y, Z_WALL_PANEL),
                 (WALL_BOTTOM_Y - panel_size.y, Z_WALL_PANEL_BELOW),
             ] {
-                commands.spawn((
+                let mut panel_entity = commands.spawn((
                     Sprite {
                         image: panels[panel].source.clone(),
                         custom_size: Some(panel_size),
@@ -142,6 +159,15 @@ fn spawn_panel_grid(
                     super::parallax::ParallaxLayer::new(set.parallax_factor(), center_x, camera_x),
                     DungeonEntity,
                 ));
+                if let Some(glow) = &panels[panel].glow {
+                    let glow = glow.clone();
+                    panel_entity.with_children(|children| {
+                        children.spawn((
+                            super::glow_layers::glow_layer(glow, panel_size),
+                            WallPanelGlow { panel },
+                        ));
+                    });
+                }
             }
         }
     }
@@ -151,26 +177,61 @@ pub(crate) fn pad_wall_panel_edges(
     panels: Option<ResMut<WallPanels>>,
     mut images: ResMut<Assets<Image>>,
     mut sprites: Query<(&WallPanelSprite, &mut Sprite)>,
+    mut glows: Query<(&WallPanelGlow, &mut Sprite), Without<WallPanelSprite>>,
 ) {
     let Some(mut panels) = panels else {
         return;
     };
-    if panels.padded
-        || !panels
-            .panels
-            .iter()
-            .all(|panel| images.contains(&panel.source))
-    {
+    if panels.padded {
         return;
     }
-    let sources: Option<Vec<Image>> = panels
-        .panels
-        .iter()
-        .map(|panel| images.get(&panel.source).cloned())
-        .collect();
-    let Some(sources) = sources else {
+    let Some(sources) = loaded_panel_images(&images, panels.panels.iter().map(|panel| &panel.source))
+    else {
         return;
     };
+    let glow_sources = if panels.panels.iter().all(|panel| panel.glow.is_some()) {
+        let loaded =
+            loaded_panel_images(&images, panels.panels.iter().filter_map(|panel| panel.glow.as_ref()));
+        let Some(loaded) = loaded else {
+            return;
+        };
+        Some(loaded)
+    } else {
+        None
+    };
+    pad_panel_layer(&mut images, &sources, |index, handle, rect| {
+        for (sprite_panel, mut sprite) in &mut sprites {
+            if sprite_panel.panel == index {
+                sprite.image = handle.clone();
+                sprite.rect = Some(rect);
+            }
+        }
+    });
+    if let Some(glow_sources) = glow_sources {
+        pad_panel_layer(&mut images, &glow_sources, |index, handle, rect| {
+            for (glow_panel, mut sprite) in &mut glows {
+                if glow_panel.panel == index {
+                    sprite.image = handle.clone();
+                    sprite.rect = Some(rect);
+                }
+            }
+        });
+    }
+    panels.padded = true;
+}
+
+fn loaded_panel_images<'a>(
+    images: &Assets<Image>,
+    handles: impl Iterator<Item = &'a Handle<Image>>,
+) -> Option<Vec<Image>> {
+    handles.map(|handle| images.get(handle).cloned()).collect()
+}
+
+fn pad_panel_layer(
+    images: &mut Assets<Image>,
+    sources: &[Image],
+    mut show_padded: impl FnMut(usize, &Handle<Image>, Rect),
+) {
     let count = sources.len();
     for index in 0..count {
         let padded = padded_panel_image(
@@ -181,14 +242,8 @@ pub(crate) fn pad_wall_panel_edges(
         );
         let rect = padded_panel_rect(&sources[index], PANEL_EDGE_PADDING_PX);
         let handle = images.add(padded);
-        for (sprite_panel, mut sprite) in &mut sprites {
-            if sprite_panel.panel == index {
-                sprite.image = handle.clone();
-                sprite.rect = Some(rect);
-            }
-        }
+        show_padded(index, &handle, rect);
     }
-    panels.padded = true;
 }
 
 fn padded_panel_rect(source: &Image, padding: u32) -> Rect {
@@ -500,6 +555,135 @@ mod tests {
             .collect();
         images.sort_by_key(|image| format!("{image:?}"));
         images
+    }
+
+    const WALL_SET_WITH_GLOW: &str = r#"(sets: [(set_id: "dungeon_floor1_wall", frames: ["dungeon/environment/wall_panel_1.png", "dungeon/environment/wall_panel_2.png"], glow_frames: ["dungeon/environment/wall_panel_1_glow.png", "dungeon/environment/wall_panel_2_glow.png"], cell: (1792, 2016), source_scale: 0.357142857)])"#;
+
+    fn glow_sprites(app: &mut App) -> Vec<(String, Vec2, f32, Option<Rect>)> {
+        let asset_server = app.world().resource::<AssetServer>().clone();
+        let mut query = app
+            .world_mut()
+            .query_filtered::<(&Sprite, &Parent), With<WallPanelGlow>>();
+        let mut glows: Vec<(String, Vec2, f32, Option<Rect>)> = query
+            .iter(app.world())
+            .map(|(sprite, parent)| {
+                let parent_x = app
+                    .world()
+                    .get::<Transform>(parent.get())
+                    .unwrap()
+                    .translation
+                    .x;
+                (
+                    asset_server
+                        .get_path(sprite.image.id())
+                        .map(|path| path.to_string())
+                        .unwrap_or_default(),
+                    sprite.custom_size.unwrap(),
+                    parent_x,
+                    sprite.rect,
+                )
+            })
+            .collect();
+        glows.sort_by(|a, b| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0)));
+        glows
+    }
+
+    #[test]
+    fn each_wall_panel_carries_its_own_glow_layer_as_a_child() {
+        let mut app = dungeon_app(WALL_SET_WITH_GLOW);
+        let panels = app
+            .world_mut()
+            .query_filtered::<Entity, With<WallPanelSprite>>()
+            .iter(app.world())
+            .count();
+        let glows = glow_sprites(&mut app);
+        assert!(panels > 0);
+        assert_eq!(glows.len(), panels);
+        for (path, size, _, _) in &glows {
+            assert!(path.starts_with("dungeon/environment/wall_panel_"));
+            assert!(path.ends_with("_glow.png"));
+            assert!((*size - Vec2::new(640.0, 720.0)).length() < 0.001);
+        }
+        let first = glows.iter().find(|glow| glow.2 == 320.0).unwrap();
+        assert_eq!(first.0, "dungeon/environment/wall_panel_1_glow.png");
+        let second = glows.iter().find(|glow| glow.2 == 960.0).unwrap();
+        assert_eq!(second.0, "dungeon/environment/wall_panel_2_glow.png");
+    }
+
+    #[test]
+    fn wall_panels_without_glow_files_get_no_glow_layer() {
+        let mut app = dungeon_app(WALL_SET);
+        assert!(glow_sprites(&mut app).is_empty());
+        let mismatched = dungeon_app(
+            r#"(sets: [(set_id: "dungeon_floor1_wall", frames: ["dungeon/environment/wall_panel_1.png", "dungeon/environment/wall_panel_2.png"], glow_frames: ["dungeon/environment/wall_panel_1_glow.png"], cell: (1792, 2016), source_scale: 0.357142857)])"#,
+        );
+        let mut mismatched = mismatched;
+        assert!(glow_sprites(&mut mismatched).is_empty());
+    }
+
+    #[test]
+    fn glow_layers_are_padded_with_neighbouring_glow_pixels_like_their_panels() {
+        let mut app = dungeon_app(WALL_SET_WITH_GLOW);
+        app.add_systems(Update, pad_wall_panel_edges);
+        let glow_sources: Vec<Handle<Image>> = app
+            .world()
+            .resource::<WallPanels>()
+            .panels
+            .iter()
+            .map(|panel| panel.glow.clone().unwrap())
+            .collect();
+        let sources: Vec<Handle<Image>> = app
+            .world()
+            .resource::<WallPanels>()
+            .panels
+            .iter()
+            .map(|panel| panel.source.clone())
+            .collect();
+        for source in sources.iter().chain(glow_sources.iter()) {
+            let image = striped_image([10, 0, 0, 255], [20, 0, 0, 255]);
+            app.world_mut()
+                .resource_mut::<Assets<Image>>()
+                .insert(source, image);
+        }
+        app.update();
+        let glows = glow_sprites(&mut app);
+        assert!(!glows.is_empty());
+        for (_, _, _, rect) in &glows {
+            assert_eq!(*rect, Some(Rect::new(16.0, 16.0, 18.0, 20.0)));
+        }
+        let glow_images: Vec<Handle<Image>> = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<WallPanelGlow>>()
+            .iter(app.world())
+            .map(|sprite| sprite.image.clone())
+            .collect();
+        assert!(glow_images
+            .iter()
+            .all(|image| !glow_sources.contains(image) && !sources.contains(image)));
+    }
+
+    #[test]
+    fn padding_waits_until_the_glow_images_have_loaded() {
+        let mut app = dungeon_app(WALL_SET_WITH_GLOW);
+        app.add_systems(Update, pad_wall_panel_edges);
+        let sources: Vec<Handle<Image>> = app
+            .world()
+            .resource::<WallPanels>()
+            .panels
+            .iter()
+            .map(|panel| panel.source.clone())
+            .collect();
+        for source in &sources {
+            let image = striped_image([10, 0, 0, 255], [20, 0, 0, 255]);
+            app.world_mut()
+                .resource_mut::<Assets<Image>>()
+                .insert(source, image);
+        }
+        app.update();
+        assert!(!app.world().resource::<WallPanels>().padded);
+        assert!(panel_images(&mut app)
+            .iter()
+            .all(|image| sources.contains(image)));
     }
 
     #[test]

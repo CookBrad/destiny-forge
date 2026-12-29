@@ -11,6 +11,7 @@ mod enemy_stats;
 #[cfg(test)]
 mod floor1;
 mod generation;
+mod glow_layers;
 pub(crate) mod hunter_pose;
 mod interaction;
 mod level;
