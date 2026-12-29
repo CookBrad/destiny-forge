@@ -509,4 +509,37 @@ mod tests {
         app.update();
         assert!(panel_images(&mut app).is_empty());
     }
+
+    #[test]
+    fn the_shipped_registry_lists_two_wall_panels_with_matching_glow_files_that_exist() {
+        let registry = EnvironmentRegistry::load();
+        let wall = registry.set("dungeon_floor1_wall").unwrap();
+        assert_eq!(
+            wall.frames,
+            vec![
+                "dungeon/environment/wall_panel_1.png".to_string(),
+                "dungeon/environment/wall_panel_2.png".to_string()
+            ]
+        );
+        let glow = wall.glow_frames.clone().unwrap();
+        assert_eq!(glow.len(), wall.frames.len());
+        for path in wall.frames.iter().chain(glow.iter()) {
+            assert!(std::path::Path::new("assets").join(path).exists(), "{path}");
+        }
+        assert!((wall.world_size() - Vec2::new(640.0, 720.0)).length() < 0.001);
+        assert!(wall.uses_linear_filtering());
+        assert!(wall.uses_mipmaps());
+    }
+
+    #[test]
+    fn the_shipped_wall_panels_replace_the_old_wall_in_the_dungeon() {
+        let shipped =
+            std::fs::read_to_string("assets/data/sprites.dungeon_floor1_env.ron").unwrap();
+        let mut app = dungeon_app(&shipped);
+        let panels = panel_sprites(&mut app);
+        assert!(!panels.is_empty());
+        assert!(panels
+            .iter()
+            .all(|panel| panel.2.starts_with("dungeon/environment/wall_panel_")));
+    }
 }

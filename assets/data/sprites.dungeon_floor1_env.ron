@@ -1,3 +1,14 @@
 (
-    sets: [],
+    sets: [
+        (
+            set_id: "dungeon_floor1_wall",
+            frames: ["dungeon/environment/wall_panel_1.png", "dungeon/environment/wall_panel_2.png"],
+            glow_frames: ["dungeon/environment/wall_panel_1_glow.png", "dungeon/environment/wall_panel_2_glow.png"],
+            cell: (1792, 2016),
+            source_scale: 0.357142857,
+            filter: Linear,
+            mipmaps: true,
+            parallax: 1.0,
+        ),
+    ],
 )
