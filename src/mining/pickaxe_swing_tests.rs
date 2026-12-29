@@ -172,6 +172,15 @@ fn player_sprite_steps_through_every_pickaxe_swing_frame_before_the_hit_lands() 
     let mut frames_shown = Vec::new();
     while swings_in_progress(&mut app) > 0 {
         if let Some(frame) = player_swing_frame_shown(&mut app) {
+            let sprite = app
+                .world_mut()
+                .query_filtered::<&Sprite, With<OverworldPlayer>>()
+                .single(app.world())
+                .clone();
+            assert_eq!(sprite.custom_size, Some(Vec2::new(96.0, 120.0)));
+            let feet = (Vec2::new(0.0, 0.5 - 44.0 / 60.0) - sprite.anchor.as_vec())
+                * sprite.custom_size.unwrap();
+            assert!((feet - Vec2::new(0.0, -14.0)).length() < 0.001);
             if frames_shown.last() != Some(&frame) {
                 frames_shown.push(frame);
             }

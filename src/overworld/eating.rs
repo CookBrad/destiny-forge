@@ -62,6 +62,7 @@ pub fn play_homestead_eat_cycle(
     for (player, mut cycle, mut sprite, run) in &mut eaters {
         cycle.elapsed_secs += real_time.delta_secs();
         sprite.rect = None;
+        super::sprites::restore_exploration_player_size(&mut sprite);
         if let Some(mut animation) = run {
             restore_existing_hero(&mut sprite, &mut animation);
             for mut visibility in &mut glows {

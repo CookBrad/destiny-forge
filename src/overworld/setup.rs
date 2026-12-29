@@ -61,10 +61,7 @@ fn spawn_overworld_player(commands: &mut Commands, art: &OverworldArt, entry: Ov
     let y = center_on_surface(start.y, PLAYER_SPRITE_HEIGHT);
 
     commands.spawn((
-        Sprite {
-            image: art.player.idle[0].clone(),
-            ..default()
-        },
+        super::sprites::exploration_player_sprite(art.player.idle[0].clone()),
         world_transform(Vec2::new(start.x, y), 5.0),
         OverworldPlayer,
         super::movement::OverworldVelocity::default(),
