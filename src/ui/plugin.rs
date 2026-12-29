@@ -69,7 +69,7 @@ impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         add_pause_systems(app);
         app.add_systems(PreStartup, super::item_icons::load_item_icons)
-            .add_systems(PostUpdate, (super::item_icons::generate_item_icon_mipmaps, super::item_icons::paint_item_icons));
+            .add_systems(PostUpdate, (super::item_icons::generate_item_icon_mipmaps, super::item_icons::paint_item_icons, super::item_icons::paint_item_decorations.after(super::item_icons::paint_item_icons)));
         app.insert_resource(ProfilePicker::default())
             .init_resource::<ProfileRenameState>()
             .init_resource::<InventoryWindowOpen>()

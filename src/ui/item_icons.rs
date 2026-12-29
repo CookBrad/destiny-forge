@@ -3,11 +3,13 @@ use bevy::prelude::*;
 use bevy::ui::widget::{ImageNode, NodeImageMode};
 use serde::Deserialize;
 use crate::farming::ActionBar;
+use crate::items::quality::ItemQuality;
 use crate::items::{Inventory, MaterialId};
 
 #[derive(Deserialize)]
 pub(crate) struct IconIndex {
     pub icons: HashMap<String, IconEntry>,
+    pub overlays: HashMap<String, IconEntry>,
 }
 
 #[derive(Deserialize)]
@@ -18,6 +20,19 @@ pub(crate) struct IconEntry {
     pub y: f32,
     pub width: f32,
     pub height: f32,
+    pub glow: Option<GlowCell>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct GlowCell {
+    x: f32,
+    y: f32,
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Decoration {
+    Glow,
+    Quality,
 }
 
 impl IconEntry {
@@ -30,12 +45,15 @@ impl IconEntry {
 pub(crate) struct ItemIcons {
     pub icons: HashMap<String, (MaterialId, ImageNode)>,
     waiting_for_mipmaps: Vec<Handle<Image>>,
+    glows: HashMap<MaterialId, ImageNode>,
+    quality: HashMap<String, ImageNode>,
 }
 
 #[derive(Component, Clone, Copy)]
 pub(crate) enum ItemIconSource {
     Inventory(usize),
     ActionBar(usize),
+    Drag(usize),
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
@@ -51,13 +69,20 @@ pub(crate) fn parse_icon_index() -> IconIndex {
 
 pub(crate) fn load_item_icons(mut commands: Commands, asset_server: Res<AssetServer>) {
     let mut icons = ItemIcons::default();
-    for (id, entry) in parse_icon_index().icons {
+    let index = parse_icon_index();
+    for (id, entry) in index.icons {
         let Some(material) = entry.material else { continue };
-        let image = super::inventory_art::load_linear_image(&asset_server, &format!("ui/icons/{}.png", entry.atlas));
-        if !icons.waiting_for_mipmaps.contains(&image) {
-            icons.waiting_for_mipmaps.push(image.clone());
+        let image = icons.load(&asset_server, &entry.atlas, entry.rect());
+        icons.icons.insert(id, (material, image));
+        if let Some(glow) = entry.glow {
+            let rect = Rect::new(glow.x, glow.y, glow.x + entry.width, glow.y + entry.height);
+            let image = icons.load(&asset_server, &format!("{}_glow", entry.atlas), rect);
+            icons.glows.insert(material, image);
         }
-        icons.icons.insert(id, (material, ImageNode::new(image).with_rect(entry.rect()).with_mode(NodeImageMode::Stretch)));
+    }
+    for (id, entry) in index.overlays {
+        let image = icons.load(&asset_server, &entry.atlas, entry.rect());
+        icons.quality.insert(id, image);
     }
     commands.insert_resource(icons);
 }
@@ -86,6 +111,7 @@ pub(crate) fn paint_item_icons(
     for (source, children) in &slots {
         let index = match *source {
             ItemIconSource::Inventory(index) => Some(index),
+            ItemIconSource::Drag(index) => Some(index),
             ItemIconSource::ActionBar(index) => action_bar.as_ref().and_then(|bar| bar.held_inventory_slot(index).ok().flatten()),
         };
         let material = index.and_then(|index| inventory.slots.get(index)).and_then(|stack| stack.material.filter(|_| stack.count > 0));
@@ -135,7 +161,88 @@ pub(crate) fn paint_item_icons(
     }
 }
 
+pub(crate) fn paint_item_decorations(
+    mut commands: Commands,
+    icons: Option<Res<ItemIcons>>,
+    inventory: Option<Res<Inventory>>,
+    action_bar: Option<Res<ActionBar>>,
+    slots: Query<(Entity, &ItemIconSource, Option<&Children>)>,
+    layers: Query<(Entity, &ItemIconLayer, Option<&Children>)>,
+    mut decorations: Query<(&Decoration, &mut ImageNode, &mut Visibility)>,
+) {
+    let (Some(icons), Some(inventory)) = (icons, inventory) else { return };
+    for (slot, source, children) in &slots {
+        let index = match *source {
+            ItemIconSource::Inventory(index) | ItemIconSource::Drag(index) => Some(index),
+            ItemIconSource::ActionBar(index) => action_bar.as_ref().and_then(|bar| bar.held_inventory_slot(index).ok().flatten()),
+        };
+        let stack = index.and_then(|index| inventory.slots.get(index)).copied().unwrap_or_default();
+        let material = stack.material.filter(|_| stack.count > 0);
+        let star = material.and_then(|_| icons.quality_image(stack.quality));
+        let glow = material.and_then(|material| icons.glows.get(&material));
+        let slot_children: Vec<Entity> = children.into_iter().flatten().copied().collect();
+        decorate(&mut commands, slot, &slot_children, &mut decorations, Decoration::Quality, star);
+        if matches!(source, ItemIconSource::Drag(_)) {
+            decorate(&mut commands, slot, &slot_children, &mut decorations, Decoration::Glow, glow);
+        }
+        for child in slot_children {
+            if let Ok((entity, ItemIconLayer::Inventory | ItemIconLayer::ActionBarPainted, inner)) = layers.get(child) {
+                let inner: Vec<Entity> = inner.into_iter().flatten().copied().collect();
+                decorate(&mut commands, entity, &inner, &mut decorations, Decoration::Glow, glow);
+            }
+        }
+    }
+}
+
+fn decorate(
+    commands: &mut Commands,
+    parent: Entity,
+    children: &[Entity],
+    decorations: &mut Query<(&Decoration, &mut ImageNode, &mut Visibility)>,
+    kind: Decoration,
+    desired: Option<&ImageNode>,
+) {
+    let visibility = if desired.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+    for child in children {
+        if let Ok((decoration, mut image, mut current)) = decorations.get_mut(*child) {
+            if *decoration == kind {
+                current.set_if_neq(visibility);
+                if desired.is_some() {
+                    set_image(&mut image, desired);
+                }
+                return;
+            }
+        }
+    }
+    if let Some(desired) = desired {
+        let node = match kind {
+            Decoration::Glow => Node { position_type: PositionType::Absolute, left: Val::Px(0.0), top: Val::Px(0.0), width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
+            Decoration::Quality => Node { position_type: PositionType::Absolute, right: Val::Px(1.0), top: Val::Px(1.0), width: Val::Px(15.0), height: Val::Px(15.0), ..default() },
+        };
+        let child = commands.spawn((kind, desired.clone(), node, visibility)).id();
+        commands.entity(parent).add_child(child);
+    }
+}
+
 impl ItemIcons {
+    fn load(&mut self, asset_server: &AssetServer, atlas: &str, rect: Rect) -> ImageNode {
+        let image = super::inventory_art::load_linear_image(asset_server, &format!("ui/icons/{atlas}.png"));
+        if !self.waiting_for_mipmaps.contains(&image) {
+            self.waiting_for_mipmaps.push(image.clone());
+        }
+        ImageNode::new(image).with_rect(rect).with_mode(NodeImageMode::Stretch)
+    }
+
+    pub fn quality_image(&self, quality: ItemQuality) -> Option<&ImageNode> {
+        let name = match quality {
+            ItemQuality::Normal => return None,
+            ItemQuality::Silver => "quality_silver",
+            ItemQuality::Gold => "quality_gold",
+            ItemQuality::Destiny => "quality_destiny",
+        };
+        self.quality.get(name)
+    }
+
     pub fn for_material(&self, material: MaterialId) -> Option<&ImageNode> {
         self.icons.values().find(|(item, _)| *item == material).map(|(_, image)| image)
     }
@@ -216,5 +323,109 @@ mod tests {
         app.world_mut().resource_mut::<Inventory>().slots[0].material = Some(MaterialId::Hoe);
         app.update();
         assert_eq!(app.world().get::<ImageNode>(inventory_icon).unwrap().rect, None);
+    }
+
+    #[test]
+    fn glow_and_quality_overlays_resolve_to_shipped_atlases() {
+        let index = parse_icon_index();
+        assert_eq!(index.overlays.len(), 3);
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/ui/icons");
+        for entry in index.icons.values() {
+            if let Some(glow) = &entry.glow {
+                let atlas = image::open(root.join(format!("{}_glow.png", entry.atlas))).unwrap();
+                assert!(glow.x + entry.width <= atlas.width() as f32);
+                assert!(glow.y + entry.height <= atlas.height() as f32);
+                let layer = atlas.crop_imm(glow.x as u32, glow.y as u32, entry.width as u32, entry.height as u32).to_rgba8();
+                assert!(layer.pixels().any(|pixel| pixel.0[3] > 0));
+            }
+        }
+        for entry in index.overlays.values() {
+            let atlas = image::open(root.join(format!("{}.png", entry.atlas))).unwrap();
+            assert_eq!((entry.width, entry.height), (20.0, 20.0));
+            assert!(entry.rect().max.x <= atlas.width() as f32);
+            assert!(entry.rect().max.y <= atlas.height() as f32);
+        }
+    }
+
+    #[test]
+    fn crops_show_glow_and_quality_stars_until_the_slot_changes() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_resource::<Inventory>()
+            .init_resource::<ActionBar>()
+            .add_systems(PreStartup, load_item_icons)
+            .add_systems(PostUpdate, (paint_item_icons, paint_item_decorations).chain());
+        {
+            let mut inventory = app.world_mut().resource_mut::<Inventory>();
+            inventory.slots[0].material = Some(MaterialId::Potato);
+            inventory.slots[0].count = 3;
+            inventory.slots[0].quality = ItemQuality::Gold;
+        }
+        app.world_mut().resource_mut::<ActionBar>().assign_held_inventory_slot(0, 0).unwrap();
+        app.update();
+
+        let world = app.world_mut();
+        let inventory_icon = world.spawn((ItemIconLayer::Inventory, Node::default(), ImageNode::default())).id();
+        let slot = world.spawn(ItemIconSource::Inventory(0)).add_child(inventory_icon).id();
+        let bar_icon = world.spawn((ItemIconLayer::ActionBarPainted, Node::default(), ImageNode::default(), Visibility::Hidden)).id();
+        let bar = world.spawn(ItemIconSource::ActionBar(0)).add_child(bar_icon).id();
+        let ghost = world.spawn(ItemIconSource::Drag(0)).id();
+        app.update();
+
+        let glow = ("ui/icons/crops_glow.png".to_string(), Some(Rect::new(64.0, 0.0, 128.0, 64.0)));
+        let gold = ("ui/icons/overlays.png".to_string(), Some(Rect::new(20.0, 0.0, 40.0, 20.0)));
+        for (entity, atlas, rect) in [
+            (inventory_icon, "crops", Rect::new(64.0, 0.0, 128.0, 64.0)),
+            (bar_icon, "crops", Rect::new(64.0, 0.0, 128.0, 64.0)),
+        ] {
+            let image = app.world().get::<ImageNode>(entity).unwrap();
+            assert_eq!(image.image.path().unwrap().path().to_str().unwrap(), format!("ui/icons/{atlas}.png"));
+            assert_eq!(image.rect, Some(rect));
+        }
+        assert_eq!(visible_decorations(&app, inventory_icon), vec![glow.clone()]);
+        assert_eq!(visible_decorations(&app, bar_icon), vec![glow.clone()]);
+        assert_eq!(visible_decorations(&app, slot), vec![gold.clone()]);
+        assert_eq!(visible_decorations(&app, bar), vec![gold.clone()]);
+        assert_eq!(visible_decorations(&app, ghost), vec![gold.clone(), glow.clone()]);
+
+        for (quality, x) in [(ItemQuality::Silver, 0.0), (ItemQuality::Destiny, 40.0)] {
+            app.world_mut().resource_mut::<Inventory>().slots[0].quality = quality;
+            app.update();
+            assert_eq!(visible_decorations(&app, slot), vec![("ui/icons/overlays.png".to_string(), Some(Rect::new(x, 0.0, x + 20.0, 20.0)))]);
+        }
+
+        {
+            let mut inventory = app.world_mut().resource_mut::<Inventory>();
+            inventory.slots[0].material = Some(MaterialId::Hoe);
+            inventory.slots[0].quality = ItemQuality::Normal;
+        }
+        app.update();
+        for entity in [inventory_icon, bar_icon, slot, bar, ghost] {
+            assert_eq!(visible_decorations(&app, entity), vec![]);
+        }
+
+        {
+            let mut inventory = app.world_mut().resource_mut::<Inventory>();
+            inventory.slots[0].material = Some(MaterialId::Potato);
+            inventory.slots[0].quality = ItemQuality::Gold;
+            inventory.slots[0].count = 0;
+        }
+        app.update();
+        for entity in [inventory_icon, bar_icon, slot, bar, ghost] {
+            assert_eq!(visible_decorations(&app, entity), vec![]);
+        }
+    }
+
+    fn visible_decorations(app: &App, parent: Entity) -> Vec<(String, Option<Rect>)> {
+        let world = app.world();
+        world.get::<Children>(parent).into_iter().flatten().filter_map(|child| {
+            world.get::<Decoration>(*child)?;
+            if *world.get::<Visibility>(*child)? == Visibility::Hidden {
+                return None;
+            }
+            let image = world.get::<ImageNode>(*child)?;
+            Some((image.image.path()?.path().to_str()?.to_string(), image.rect))
+        }).collect()
     }
 }

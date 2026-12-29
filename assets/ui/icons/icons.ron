@@ -4,5 +4,12 @@
         "watering_can_t1_rusty": (material: Some(WateringCan), atlas: "tools", x: 64, y: 0, width: 64, height: 64, glow: None),
         "pickaxe_t1_copper": (material: Some(PickaxeTier1), atlas: "tools", x: 128, y: 0, width: 64, height: 64, glow: None),
         "pickaxe_t2_iron": (material: Some(PickaxeTier2), atlas: "tools", x: 192, y: 0, width: 64, height: 64, glow: None),
+        "turnip": (material: Some(Turnip), atlas: "crops", x: 0, y: 0, width: 64, height: 64, glow: Some((x: 0, y: 0))),
+        "potato": (material: Some(Potato), atlas: "crops", x: 64, y: 0, width: 64, height: 64, glow: Some((x: 64, y: 0))),
+    },
+    overlays: {
+        "quality_silver": (material: None, glow: None, atlas: "overlays", x: 0, y: 0, width: 20, height: 20),
+        "quality_gold": (material: None, glow: None, atlas: "overlays", x: 20, y: 0, width: 20, height: 20),
+        "quality_destiny": (material: None, glow: None, atlas: "overlays", x: 40, y: 0, width: 20, height: 20),
     },
 )
