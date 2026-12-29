@@ -42,6 +42,8 @@ pub struct FarmingPlugin;
 impl Plugin for FarmingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EquippedTool>()
+            .init_resource::<crate::player::Loadout>()
+            .add_event::<crate::ui::eat_feedback::FoodEaten>()
             .init_resource::<ActionBar>()
             .init_resource::<ActionBarDrag>()
             .init_resource::<ActionBarScreenEdge>()
@@ -114,12 +116,22 @@ impl Plugin for FarmingPlugin {
                 (
                     clear_emptied_action_bar_slots
                         .after(use_homestead_tool)
+                        .after(super::action_bar_eat::eat_selected_action_bar_food)
                         .before(ActionBarSlotContentsSync),
                     equip_hand_when_selected_action_bar_slot_clears
                         .after(clear_emptied_action_bar_slots)
                         .before(ActionBarSlotContentsSync),
                 )
                     .run_if(in_state(GameState::Overworld)),
+            )
+            .add_systems(
+                Update,
+                super::action_bar_eat::eat_selected_action_bar_food
+                    .after(use_homestead_tool)
+                    .after(select_action_bar_slot_from_click)
+                    .after(crate::ui::inventory_window::toggle_inventory_window)
+                    .run_if(in_state(GameState::Overworld))
+                    .run_if(in_state(crate::core::OverworldPlayState::Running)),
             )
             .add_systems(
                 Update,
@@ -190,6 +202,46 @@ mod tests {
     const BAR_EDGE_MARGIN: f32 = 14.0;
     const WINDOW_WIDTH: f32 = 1280.0;
     const WINDOW_HEIGHT: f32 = 720.0;
+
+    #[test]
+    fn the_farming_plugin_eats_the_last_selected_food_and_saves_the_cleared_slot() {
+        let mut app = app_ready_for_the_overworld();
+        app.add_sub_state::<crate::core::OverworldPlayState>();
+        enter_overworld(&mut app);
+        put_stack(&mut app, 10, MaterialId::Bread, 1);
+        {
+            let mut action_bar = app.world_mut().resource_mut::<ActionBar>();
+            action_bar.assign_held_inventory_slot(2, 10).unwrap();
+            action_bar.select_slot(2).unwrap();
+        }
+        app.world_mut().resource_mut::<ToolEnergy>().current = 40.0;
+        app.update();
+
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Space);
+        app.update();
+
+        assert_eq!(app.world().resource::<Inventory>().count(MaterialId::Bread), 0);
+        assert_eq!(app.world().resource::<ToolEnergy>().current, 60.0);
+        assert_eq!(
+            app.world().resource::<ActionBar>().held_inventory_slot(2),
+            Ok(None)
+        );
+        assert_eq!(
+            app.world()
+                .resource::<PlayerProfile>()
+                .action_bar
+                .held_inventory_slots,
+            [None; 8]
+        );
+        let mut highlights = app
+            .world_mut()
+            .query_filtered::<&Visibility, With<super::super::target_highlight::PlotTargetHighlight>>();
+        for visibility in highlights.iter(app.world()) {
+            assert_eq!(*visibility, Visibility::Hidden);
+        }
+    }
 
     #[test]
     fn releasing_a_hoe_over_a_slot_shows_the_hoe_icon_while_the_inventory_is_open() {

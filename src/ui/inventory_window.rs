@@ -729,7 +729,7 @@ pub fn handle_inventory_eat_request(
     mut inventory: ResMut<Inventory>,
     mut loadout: ResMut<Loadout>,
     mut food_eaten: EventWriter<FoodEaten>,
-    energy: Option<ResMut<crate::core::ToolEnergy>>,
+    mut energy: Option<ResMut<crate::core::ToolEnergy>>,
 ) {
     let eat_requested =
         actions.just_pressed(Action::Interact) || eat_buttons.iter().any(is_pressed);
@@ -737,18 +737,34 @@ pub fn handle_inventory_eat_request(
         return;
     }
 
-    let Some(food) = food_in_slot(&inventory, selected.0) else {
+    eat_food_from_inventory_slot(
+        &mut inventory,
+        selected.0,
+        &mut loadout,
+        energy.as_mut(),
+        &mut food_eaten,
+    );
+}
+
+pub(crate) fn eat_food_from_inventory_slot(
+    inventory: &mut Inventory,
+    slot_index: usize,
+    loadout: &mut Loadout,
+    energy: Option<&mut ResMut<crate::core::ToolEnergy>>,
+    food_eaten: &mut EventWriter<FoodEaten>,
+) {
+    let Some(food) = food_in_slot(inventory, slot_index) else {
         return;
     };
 
-    if let (Some(restored), Some(mut energy)) = (food.energy_restored_by_eating(), energy) {
-        if eat_restorative_food(&mut inventory, selected.0, &mut energy, restored) {
+    if let (Some(restored), Some(energy)) = (food.energy_restored_by_eating(), energy) {
+        if eat_restorative_food(inventory, slot_index, energy, restored) {
             food_eaten.send(FoodEaten { food });
         }
         return;
     }
 
-    if loadout.eat_food_replacing_active_buff(&mut inventory, food) {
+    if loadout.eat_food_replacing_active_buff(inventory, food) {
         food_eaten.send(FoodEaten { food });
         info!(
             "Ate {} — {} until the next hunt ends or you sleep.",

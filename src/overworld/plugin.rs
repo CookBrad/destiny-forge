@@ -58,6 +58,7 @@ impl Plugin for OverworldPlugin {
             (start_homestead_eat_cycle, play_homestead_eat_cycle)
                 .chain()
                 .after(handle_inventory_eat_request)
+                .after(crate::farming::eat_selected_action_bar_food)
                 .run_if(in_state(GameState::Overworld)),
         )
         .add_systems(
