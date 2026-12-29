@@ -47,7 +47,11 @@ pub(crate) struct ItemIcons {
     waiting_for_mipmaps: Vec<Handle<Image>>,
     glows: HashMap<MaterialId, ImageNode>,
     quality: HashMap<String, ImageNode>,
+    station_icons: HashMap<String, ImageNode>,
 }
+
+#[derive(Component)]
+pub(crate) struct ForgeStationIcon;
 
 #[derive(Component, Clone, Copy)]
 pub(crate) enum ItemIconSource {
@@ -71,8 +75,11 @@ pub(crate) fn load_item_icons(mut commands: Commands, asset_server: Res<AssetSer
     let mut icons = ItemIcons::default();
     let index = parse_icon_index();
     for (id, entry) in index.icons {
-        let Some(material) = entry.material else { continue };
         let image = icons.load(&asset_server, &entry.atlas, entry.rect());
+        let Some(material) = entry.material else {
+            icons.station_icons.insert(id, image);
+            continue;
+        };
         icons.icons.insert(id, (material, image));
         if let Some(glow) = entry.glow {
             let rect = Rect::new(glow.x, glow.y, glow.x + entry.width, glow.y + entry.height);
@@ -221,6 +228,16 @@ fn decorate(
         };
         let child = commands.spawn((kind, desired.clone(), node, visibility)).id();
         commands.entity(parent).add_child(child);
+    }
+}
+
+pub(crate) fn paint_forge_station_icon(
+    icons: Option<Res<ItemIcons>>,
+    mut stations: Query<&mut ImageNode, With<ForgeStationIcon>>,
+) {
+    let Some(icon) = icons.as_deref().and_then(|icons| icons.station_icons.get("forge_hammer")) else { return };
+    for mut image in &mut stations {
+        set_image(&mut image, Some(icon));
     }
 }
 
@@ -448,6 +465,49 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn bread_and_forge_hammer_show_their_painted_icons() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_resource::<Inventory>()
+            .init_resource::<ActionBar>()
+            .add_systems(PreStartup, load_item_icons)
+            .add_systems(Startup, |mut commands: Commands| {
+                super::super::forge_window::spawn_forge_window(
+                    &mut commands,
+                    &Inventory::default(),
+                    &crate::player::Loadout::default(),
+                    &crate::forging::RecipeBook::default(),
+                    0,
+                );
+            })
+            .add_systems(PostUpdate, (paint_item_icons, paint_item_decorations, paint_forge_station_icon).chain());
+        app.world_mut().resource_mut::<Inventory>().try_add(MaterialId::Bread, 2);
+        app.world_mut().resource_mut::<ActionBar>().assign_held_inventory_slot(0, 0).unwrap();
+
+        let world = app.world_mut();
+        let inventory_icon = world.spawn((ItemIconLayer::Inventory, Node::default(), ImageNode::default())).id();
+        world.spawn(ItemIconSource::Inventory(0)).add_child(inventory_icon);
+        let bar_icon = world.spawn((ItemIconLayer::ActionBarPainted, Node { width: Val::Px(48.0), ..default() }, ImageNode::default(), Visibility::Hidden)).id();
+        world.spawn(ItemIconSource::ActionBar(0)).add_child(bar_icon);
+        app.update();
+
+        let world = app.world_mut();
+        let hammer = world.query_filtered::<(Entity, &ImageNode), With<ForgeStationIcon>>().single(world).0;
+        for (entity, path) in [
+            (inventory_icon, "ui/icons/food.png"),
+            (bar_icon, "ui/icons/food.png"),
+            (hammer, "ui/icons/ui.png"),
+        ] {
+            let image = world.get::<ImageNode>(entity).unwrap();
+            assert_eq!(image.image.path().unwrap().path(), std::path::Path::new(path));
+            assert_eq!(image.rect, Some(Rect::new(0.0, 0.0, 64.0, 64.0)));
+            assert_eq!(world.get::<Node>(entity).unwrap().width, Val::Px(48.0));
+        }
+    }
+
 
     fn visible_decorations(app: &App, parent: Entity) -> Vec<(String, Option<Rect>)> {
         let world = app.world();

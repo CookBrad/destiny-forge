@@ -333,6 +333,19 @@ mod tests {
     }
 
     #[test]
+    fn baking_bread_consumes_one_lumen_tuber_and_fails_without_one() {
+        let bread = recipe_named(&book(), "Bread");
+        let mut inventory = Inventory::default();
+        let mut loadout = Loadout::default();
+        assert!(!try_craft_recipe(&mut inventory, &mut loadout, &bread));
+        assert_eq!(inventory.count(MaterialId::Bread), 0);
+        inventory.try_add(MaterialId::Potato, 1);
+        assert!(try_craft_recipe(&mut inventory, &mut loadout, &bread));
+        assert_eq!(inventory.count(MaterialId::Potato), 0);
+        assert_eq!(inventory.count(MaterialId::Bread), 1);
+    }
+
+    #[test]
     fn cooks_food_from_starter_crops_into_inventory() {
         let book = book();
         let mut inventory = Inventory::default();

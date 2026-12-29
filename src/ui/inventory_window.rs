@@ -481,10 +481,12 @@ fn item_buff_line(
     access: LoadoutSwapAccess,
     active_buff_line: String,
 ) -> String {
-    let Some(buff) = material.food_buff() else {
-        return active_buff_line;
+    let bonus = match (material.food_buff(), material.energy_restored_by_eating()) {
+        (Some(buff), _) => buff.bonus_summary(),
+        (None, Some(energy)) => format!("Restores {energy:.0} energy"),
+        (None, None) => return active_buff_line,
     };
-    let food_line = format!("{}  \u{00b7}  {}", buff.bonus_summary(), eat_hint(access));
+    let food_line = format!("{}  \u{00b7}  {}", bonus, eat_hint(access));
     if active_buff_line.is_empty() {
         food_line
     } else {
@@ -727,6 +729,7 @@ pub fn handle_inventory_eat_request(
     mut inventory: ResMut<Inventory>,
     mut loadout: ResMut<Loadout>,
     mut food_eaten: EventWriter<FoodEaten>,
+    energy: Option<ResMut<crate::core::ToolEnergy>>,
 ) {
     let eat_requested =
         actions.just_pressed(Action::Interact) || eat_buttons.iter().any(is_pressed);
@@ -738,6 +741,13 @@ pub fn handle_inventory_eat_request(
         return;
     };
 
+    if let (Some(restored), Some(mut energy)) = (food.energy_restored_by_eating(), energy) {
+        if eat_restorative_food(&mut inventory, selected.0, &mut energy, restored) {
+            food_eaten.send(FoodEaten { food });
+        }
+        return;
+    }
+
     if loadout.eat_food_replacing_active_buff(&mut inventory, food) {
         food_eaten.send(FoodEaten { food });
         info!(
@@ -746,6 +756,26 @@ pub fn handle_inventory_eat_request(
             loadout.active_food_buff().bonus_summary()
         );
     }
+}
+
+fn eat_restorative_food(
+    inventory: &mut Inventory,
+    slot_index: usize,
+    energy: &mut crate::core::ToolEnergy,
+    restored: f32,
+) -> bool {
+    let Some(slot) = inventory.slots.get_mut(slot_index) else {
+        return false;
+    };
+    if slot.material.is_none() || slot.count == 0 {
+        return false;
+    }
+    slot.count -= 1;
+    if slot.count == 0 {
+        *slot = default();
+    }
+    energy.current = (energy.current + restored).min(energy.max);
+    true
 }
 
 fn is_pressed(interaction: &Interaction) -> bool {
@@ -757,7 +787,7 @@ fn food_in_slot(inventory: &Inventory, slot_index: usize) -> Option<MaterialId> 
         .slots
         .get(slot_index)
         .and_then(|slot| slot.material)
-        .filter(|material| material.food_buff().is_some())
+        .filter(|material| material.food_buff().is_some() || material.energy_restored_by_eating().is_some())
 }
 
 fn close_inventory(
@@ -844,6 +874,7 @@ pub(crate) fn material_visual(material: MaterialId) -> (Color, &'static str) {
         MaterialId::PickaxeTier1 => (Color::srgb(0.7, 0.5, 0.3), "Pk1"),
         MaterialId::PickaxeTier2 => (Color::srgb(0.6, 0.62, 0.68), "Pk2"),
         MaterialId::Axe => (Color::srgb(0.62, 0.46, 0.3), "Axe"),
+        MaterialId::Bread => (Color::srgb(0.76, 0.55, 0.30), "Bread"),
     }
 }
 
@@ -1006,6 +1037,28 @@ mod tests {
         .init_resource::<InventorySelectedSlot>()
         .add_event::<FoodEaten>();
         app
+    }
+
+    #[test]
+    fn eating_bread_restores_energy_up_to_the_maximum_and_keeps_the_active_buff() {
+        for (state, initial, expected_energy, expected_bread) in [
+            (GameState::Overworld, 50.0, 70.0, 0),
+            (GameState::Overworld, 95.0, 100.0, 0),
+            (GameState::Dungeon, 50.0, 50.0, 1),
+        ] {
+            let mut app = app_with_two_stews_and_e_pressed(state);
+            let mut inventory = Inventory::default();
+            inventory.try_add(MaterialId::Bread, 1);
+            app.insert_resource(inventory)
+                .insert_resource(crate::core::ToolEnergy { current: initial, max: 100.0 });
+            app.world_mut().resource_mut::<Loadout>().food_buff = Some(MaterialId::RoastTurnip);
+            app.world_mut().run_system_once(handle_inventory_eat_request).unwrap();
+            app.world_mut().run_system_once(handle_inventory_eat_request).unwrap();
+            let world = app.world();
+            assert_eq!(world.resource::<Inventory>().count(MaterialId::Bread), expected_bread);
+            assert_eq!(world.resource::<crate::core::ToolEnergy>().current, expected_energy);
+            assert_eq!(world.resource::<Loadout>().food_buff, Some(MaterialId::RoastTurnip));
+        }
     }
 
     #[test]

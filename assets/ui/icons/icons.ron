@@ -8,6 +8,8 @@
         "potato": (material: Some(Potato), atlas: "crops", x: 64, y: 0, width: 64, height: 64, glow: Some((x: 64, y: 0))),
         "turnip_seed": (material: Some(TurnipSeed), atlas: "seeds", x: 0, y: 0, width: 64, height: 64, glow: Some((x: 0, y: 0))),
         "potato_seed": (material: Some(PotatoSeed), atlas: "seeds", x: 64, y: 0, width: 64, height: 64, glow: Some((x: 64, y: 0))),
+        "bread": (material: Some(Bread), atlas: "food", x: 0, y: 0, width: 64, height: 64, glow: None),
+        "forge_hammer": (material: None, atlas: "ui", x: 0, y: 0, width: 64, height: 64, glow: None),
     },
     overlays: {
         "quality_silver": (material: None, glow: None, atlas: "overlays", x: 0, y: 0, width: 20, height: 20),

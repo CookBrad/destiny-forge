@@ -95,4 +95,12 @@
         output: Item(PickaxeTier2),
         requires_weapon: None,
     ),
+    (
+        name: "Bread",
+        costs: [
+            (Potato, 1),
+        ],
+        output: Food(Bread),
+        requires_weapon: None,
+    ),
 ]
