@@ -60,7 +60,7 @@ fn spawn_mine_ladder_and_player_without_art(mut commands: Commands) {
     commands.insert_resource(MapTransitionCooldown::default());
 }
 
-fn headless_app_with_real_map_transition_systems() -> App {
+pub(in crate::mining) fn headless_app_with_real_map_transition_systems() -> App {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, StatesPlugin, InputPlugin))
         .init_state::<GameState>()
@@ -101,7 +101,7 @@ fn current_state(app: &App) -> GameState {
     app.world().resource::<State<GameState>>().get().clone()
 }
 
-fn transition_to(app: &mut App, target: GameState) {
+pub(in crate::mining) fn transition_to(app: &mut App, target: GameState) {
     app.world_mut()
         .resource_mut::<NextState<GameState>>()
         .set(target.clone());
@@ -109,7 +109,7 @@ fn transition_to(app: &mut App, target: GameState) {
     assert_eq!(current_state(app), target);
 }
 
-fn press_key_e_for_one_frame(app: &mut App) {
+pub(in crate::mining) fn press_key_e_for_one_frame(app: &mut App) {
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()
         .press(KeyCode::KeyE);
@@ -138,14 +138,14 @@ fn only_player_position(app: &mut App) -> Vec2 {
     players[0]
 }
 
-fn expire_map_transition_cooldown(app: &mut App) {
+pub(in crate::mining) fn expire_map_transition_cooldown(app: &mut App) {
     app.world_mut()
         .resource_mut::<MapTransitionCooldown>()
         .0
         .tick(Duration::from_secs(1));
 }
 
-fn move_player_to(app: &mut App, pixels: Vec2) {
+pub(in crate::mining) fn move_player_to(app: &mut App, pixels: Vec2) {
     let mut player_query = app
         .world_mut()
         .query_filtered::<&mut Transform, With<OverworldPlayer>>();

@@ -26,7 +26,7 @@ fn distinct_swing_frame_handles() -> DwarfPickaxeSwingFrames {
     }))
 }
 
-fn headless_mine_with_copper_node_beside_player() -> (App, Entity) {
+pub(in crate::mining) fn headless_mine_with_copper_node_beside_player() -> (App, Entity) {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, InputPlugin))
         .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
@@ -68,7 +68,7 @@ fn headless_mine_with_copper_node_beside_player() -> (App, Entity) {
     (app, copper_node)
 }
 
-fn press_space_for_one_frame(app: &mut App) {
+pub(in crate::mining) fn press_space_for_one_frame(app: &mut App) {
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()
         .press(KeyCode::Space);
@@ -106,7 +106,7 @@ fn frames_for_one_swing() -> u32 {
     (PICKAXE_SWING_SECONDS / FRAME.as_secs_f32()).ceil() as u32 + 1
 }
 
-fn finish_swing(app: &mut App) {
+pub(in crate::mining) fn finish_swing(app: &mut App) {
     for _ in 0..frames_for_one_swing() {
         app.update();
     }
