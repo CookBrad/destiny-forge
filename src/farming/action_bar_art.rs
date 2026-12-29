@@ -258,7 +258,7 @@ fn stack_count_label(text: String) -> (ActionBarSlotCount, Text, TextFont, TextC
 
 fn stack_count_text(material: Option<MaterialId>, count: u32) -> String {
     match material {
-        Some(MaterialId::TurnipSeed | MaterialId::PotatoSeed) if count > 1 => count.to_string(),
+        Some(MaterialId::TurnipSeed | MaterialId::PotatoSeed | MaterialId::Bread) if count > 1 => count.to_string(),
         _ => String::new(),
     }
 }

@@ -36,6 +36,13 @@ impl FoodBuff {
 }
 
 impl MaterialId {
+    pub fn energy_restored_by_eating(self) -> Option<f32> {
+        match self {
+            Self::Bread => Some(20.0),
+            _ => None,
+        }
+    }
+
     pub fn food_buff(self) -> Option<FoodBuff> {
         match self {
             Self::RoastTurnip => Some(FoodBuff {

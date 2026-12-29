@@ -90,6 +90,7 @@ impl Inventory {
         inventory.try_add(MaterialId::PickaxeTier1, 1);
         inventory.try_add(MaterialId::TurnipSeed, 8);
         inventory.try_add(MaterialId::PotatoSeed, 4);
+        inventory.try_add(MaterialId::Bread, 3);
         inventory
     }
 
@@ -287,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn starter_kit_is_hoe_can_pickaxe_turnip_potato_only() {
+    fn starter_kit_is_hoe_can_pickaxe_turnip_potato_and_bread() {
         let inventory = Inventory::with_starter_kit();
         assert_eq!(inventory.count(MaterialId::Hoe), 1);
         assert_eq!(inventory.count(MaterialId::PickaxeTier1), 1);
@@ -295,6 +296,7 @@ mod tests {
         assert_eq!(inventory.count(MaterialId::WateringCan), 1);
         assert_eq!(inventory.count(MaterialId::TurnipSeed), 8);
         assert_eq!(inventory.count(MaterialId::PotatoSeed), 4);
+        assert_eq!(inventory.count(MaterialId::Bread), 3);
         assert_eq!(inventory.count(MaterialId::Turnip), 0);
         assert_eq!(inventory.count(MaterialId::Potato), 0);
     }
