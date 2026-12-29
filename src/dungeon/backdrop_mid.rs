@@ -397,17 +397,15 @@ mod tests {
             assert_ne!(*image, source);
             assert_eq!(*rect, Some(Rect::new(16.0, 16.0, 18.0, 20.0)));
         }
-        let padded = sprites[0].0.clone();
         app.update();
-        let again = app
+        let afterwards: Vec<(Handle<Image>, Option<Rect>)> = app
             .world_mut()
-            .query_filtered::<&Sprite, With<MidBackdropSprite>>()
+            .query_filtered::<&Sprite, Or<(With<MidBackdropSprite>, With<MidBackdropGlow>)>>()
             .iter(app.world())
-            .next()
-            .unwrap()
-            .image
-            .clone();
-        assert_eq!(again, padded);
+            .map(|sprite| (sprite.image.clone(), sprite.rect))
+            .collect();
+        assert_eq!(afterwards.len(), sprites.len());
+        assert!(afterwards.iter().all(|sprite| sprites.contains(sprite)));
     }
 
     #[test]
