@@ -121,3 +121,5 @@ Dawnlike
   URL: https://opengameart.org/content/dawnlike-16x16-universal-rogue-like-tile-set-v181
   License: CC-BY 4.0
   Used for: overworld farm animals (overworld/animals/quadraped.png)
+
+  audio/music/main_theme.ogg, audio/sfx/ui/menu_move.ogg, menu_confirm.ogg, menu_back.ogg, menu_start_game.ogg — In-house procedural synthesis, 2026-12-29. See assets/source/audio/PROVENANCE.md.

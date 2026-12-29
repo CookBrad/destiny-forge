@@ -19,5 +19,8 @@ mod plugin;
 mod profile_picker;
 mod skill_bar;
 mod title_profiles;
+pub(crate) use title_profiles::{handle_profile_rename_input, ProfileRenameState, TitleProfileCard, TitleProfileRenameButton};
+#[cfg(test)]
+pub(crate) use {profile_picker::ProfilePicker, title_profiles::handle_title_profile_rename_clicks};
 
 pub use plugin::UiPlugin;

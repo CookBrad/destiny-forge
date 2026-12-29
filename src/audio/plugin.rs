@@ -7,6 +7,7 @@ use super::music::{
 };
 use super::settings::{apply_music_volume, AudioSettings};
 use super::sfx::{play_combat_sfx, setup_combat_sfx, CombatSfxAssets};
+use super::title;
 
 pub struct GameAudioPlugin;
 
@@ -33,5 +34,6 @@ impl Plugin for GameAudioPlugin {
                     .run_if(in_state(GameState::Dungeon))
                     .run_if(in_state(DungeonPlayState::Running)),
             );
+        title::build(app);
     }
 }
