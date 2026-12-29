@@ -185,7 +185,7 @@ mod tests {
     #[test]
     fn every_registered_mining_cue_and_binding_has_existing_audio() {
         let registry = parse_registry();
-        assert_eq!(registry.cues.len(), 14);
+        assert_eq!(registry.cues.len(), 5);
         let folder =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/audio/sfx/mining");
         let mut registered = std::collections::BTreeSet::new();

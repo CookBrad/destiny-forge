@@ -600,7 +600,7 @@ fn transition_ground_name(season: Season) -> &'static str {
     }
 }
 
-fn plot_transition_variant(tile_x: u32, tile_y: u32) -> usize {
+pub(super) fn plot_transition_variant(tile_x: u32, tile_y: u32) -> usize {
     ((tile_x.wrapping_mul(7) + tile_y.wrapping_mul(11)) % 2) as usize
 }
 
