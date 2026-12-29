@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use crate::graphics::{world_transform, TILE};
 use crate::overworld::layout::{tile_center, OverworldEntity};
-use crate::overworld::sprites::OverworldArt;
+use crate::overworld::sprites::{OverworldArt, PLAYER_SPRITE_HEIGHT};
 
 use crate::core::{SavedCropPlot, Season};
 use crate::graphics::painted_sprites::PaintedSprites;
@@ -129,20 +129,63 @@ pub fn advance_all_plots_on_sleep(plots: &mut Query<&mut CropPlot>) {
     }
 }
 
-pub fn tile_coords_from_world(position: Vec2) -> (u32, u32) {
-    let tx = (position.x / TILE).floor().max(0.0) as u32;
-    let ty = (position.y / TILE).floor().max(0.0) as u32;
-    (tx, ty)
+pub fn target_plot_for_player<'a>(
+    player_position: Vec2,
+    facing: Vec2,
+    plots: impl IntoIterator<Item = &'a CropPlot>,
+) -> Option<(u32, u32)> {
+    let feet = player_feet_position(player_position);
+    let standing = tile_coords_from_world(feet);
+    let faced = adjacent_tile(standing, facing);
+    let mut best_facing = None;
+    let mut best_standing = None;
+    for plot in plots {
+        let coords = (plot.tile_x, plot.tile_y);
+        if faced == Some(coords) {
+            best_facing = Some(coords);
+        }
+        if coords == standing {
+            best_standing = Some(coords);
+        }
+    }
+    best_facing.or(best_standing)
 }
 
-pub fn facing_tile(player_pos: Vec2, facing: Vec2) -> (u32, u32) {
-    let dir = if facing.length_squared() < 0.01 {
-        Vec2::new(0.0, -1.0)
+pub fn player_feet_position(player_position: Vec2) -> Vec2 {
+    Vec2::new(
+        player_position.x,
+        player_position.y - PLAYER_SPRITE_HEIGHT * 0.5,
+    )
+}
+
+pub fn tile_coords_from_world(position: Vec2) -> (u32, u32) {
+    let tile_x = (position.x / TILE).floor().max(0.0) as u32;
+    let tile_y = (position.y / TILE).floor().max(0.0) as u32;
+    (tile_x, tile_y)
+}
+
+fn adjacent_tile(standing: (u32, u32), facing: Vec2) -> Option<(u32, u32)> {
+    let (step_x, step_y) = cardinal_facing_step(facing);
+    let tile_x = standing.0.checked_add_signed(step_x)?;
+    let tile_y = standing.1.checked_add_signed(step_y)?;
+    Some((tile_x, tile_y))
+}
+
+fn cardinal_facing_step(facing: Vec2) -> (i32, i32) {
+    if facing.length_squared() < 0.01 {
+        return (0, -1);
+    }
+    if facing.x.abs() >= facing.y.abs() {
+        if facing.x >= 0.0 {
+            (1, 0)
+        } else {
+            (-1, 0)
+        }
+    } else if facing.y >= 0.0 {
+        (0, 1)
     } else {
-        facing.normalize()
-    };
-    let target = player_pos + dir * TILE * 0.85;
-    tile_coords_from_world(target)
+        (0, -1)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -810,7 +853,8 @@ mod tests {
         let mut app = painted_plot_app(Season::Spring);
         let patch = spawn_unhoed_patch(&mut app, &three_by_three_patch());
         app.update();
-        app.world_mut().get_mut::<CropPlot>(patch[4]).unwrap().stage = PlotStage::Tilled { empty_nights: 0 };
+        app.world_mut().get_mut::<CropPlot>(patch[4]).unwrap().stage =
+            PlotStage::Tilled { empty_nights: 0 };
         app.update();
         assert_eq!(
             plot_image_path(&app, patch[4]),
@@ -849,7 +893,8 @@ mod tests {
         );
         for tile_y in 4..=6 {
             let boundary = patch[tiles.iter().position(|&tile| tile == (3, tile_y)).unwrap()];
-            app.world_mut().get_mut::<CropPlot>(boundary).unwrap().stage = PlotStage::Tilled { empty_nights: 0 };
+            app.world_mut().get_mut::<CropPlot>(boundary).unwrap().stage =
+                PlotStage::Tilled { empty_nights: 0 };
         }
         app.update();
         let boundary = patch[tiles.iter().position(|&tile| tile == (3, 5)).unwrap()];
@@ -1138,7 +1183,9 @@ mod tests {
     fn spawn_worked_patch(app: &mut App, tiles: &[(u32, u32)]) -> Vec<Entity> {
         tiles
             .iter()
-            .map(|&(tile_x, tile_y)| spawn_plot_soil(app, tile_x, tile_y, PlotStage::Tilled { empty_nights: 0 }))
+            .map(|&(tile_x, tile_y)| {
+                spawn_plot_soil(app, tile_x, tile_y, PlotStage::Tilled { empty_nights: 0 })
+            })
             .collect()
     }
 
