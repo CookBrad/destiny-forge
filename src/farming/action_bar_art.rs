@@ -133,6 +133,7 @@ fn action_bar_slot(
     ImageNode,
     Node,
     BackgroundColor,
+    bevy::ui::RelativeCursorPosition,
 ) {
     let (image, node, background) = action_bar_piece(art.slots[slot_index].clone(), slot_index);
     (
@@ -142,6 +143,7 @@ fn action_bar_slot(
         image,
         node,
         background,
+        bevy::ui::RelativeCursorPosition::default(),
     )
 }
 

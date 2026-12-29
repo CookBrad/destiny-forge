@@ -8,6 +8,7 @@ pub mod forge_window;
 pub mod interaction_prompt;
 pub mod inventory_art;
 pub mod inventory_window;
+mod description_card;
 pub(crate) mod item_icons;
 pub(crate) use item_icons::{hoe_atlas_image, ItemIconLayer, ItemIconSource};
 mod loadout_strip;
