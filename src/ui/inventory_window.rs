@@ -832,6 +832,7 @@ pub(crate) fn material_visual(material: MaterialId) -> (Color, &'static str) {
         MaterialId::IronOre => (Color::srgb(0.56, 0.42, 0.38), "Fe"),
         MaterialId::PickaxeTier1 => (Color::srgb(0.7, 0.5, 0.3), "Pk1"),
         MaterialId::PickaxeTier2 => (Color::srgb(0.6, 0.62, 0.68), "Pk2"),
+        MaterialId::Axe => (Color::srgb(0.62, 0.46, 0.3), "Axe"),
     }
 }
 

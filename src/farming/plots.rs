@@ -165,7 +165,7 @@ fn watered_stage(stage: PlotStage) -> bool {
 
 fn plant_visual(stage: PlotStage) -> LayerVisual {
     match stage {
-        PlotStage::Soil | PlotStage::Tilled => LayerVisual {
+        PlotStage::Soil | PlotStage::Tilled { .. } => LayerVisual {
             color: Color::NONE,
             offset_y: 0.0,
             visible: false,
@@ -421,7 +421,7 @@ fn plot_soil_painting(
             season,
             neighboring_plots,
         ),
-        PlotStage::Tilled | PlotStage::Growing { .. } | PlotStage::Ready { .. } => {
+        PlotStage::Tilled { .. } | PlotStage::Growing { .. } | PlotStage::Ready { .. } => {
             blended_plot_painting(
                 plot,
                 PlotSoilPainting::unflipped(
@@ -585,14 +585,16 @@ fn plot_untilled_variant(tile_x: u32, tile_y: u32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::farming::crops::{plant_plot, till_plot, water_plot};
+    use crate::farming::crops::{
+        advance_plot_day, harvest_plot, plant_plot, revert_empty_tilled_plot, till_plot, water_plot,
+    };
     use crate::graphics::painted_sprites::load_painted_sprites;
     use crate::graphics::sprite_registry::{register_sprite_registry, SpriteRegistry};
 
     #[test]
     fn each_stage_has_distinct_plant_visibility() {
         assert!(!plant_visual(PlotStage::Soil).visible);
-        assert!(!plant_visual(PlotStage::Tilled).visible);
+        assert!(!plant_visual(PlotStage::Tilled { empty_nights: 0 }).visible);
         assert!(
             plant_visual(PlotStage::Growing {
                 crop: CropKind::Turnip,
@@ -808,7 +810,7 @@ mod tests {
         let mut app = painted_plot_app(Season::Spring);
         let patch = spawn_unhoed_patch(&mut app, &three_by_three_patch());
         app.update();
-        app.world_mut().get_mut::<CropPlot>(patch[4]).unwrap().stage = PlotStage::Tilled;
+        app.world_mut().get_mut::<CropPlot>(patch[4]).unwrap().stage = PlotStage::Tilled { empty_nights: 0 };
         app.update();
         assert_eq!(
             plot_image_path(&app, patch[4]),
@@ -847,7 +849,7 @@ mod tests {
         );
         for tile_y in 4..=6 {
             let boundary = patch[tiles.iter().position(|&tile| tile == (3, tile_y)).unwrap()];
-            app.world_mut().get_mut::<CropPlot>(boundary).unwrap().stage = PlotStage::Tilled;
+            app.world_mut().get_mut::<CropPlot>(boundary).unwrap().stage = PlotStage::Tilled { empty_nights: 0 };
         }
         app.update();
         let boundary = patch[tiles.iter().position(|&tile| tile == (3, 5)).unwrap()];
@@ -874,7 +876,7 @@ mod tests {
             .iter()
             .map(|&(tile_x, tile_y)| {
                 let stage = if three_by_three_patch().contains(&(tile_x, tile_y)) {
-                    PlotStage::Tilled
+                    PlotStage::Tilled { empty_nights: 0 }
                 } else {
                     PlotStage::Soil
                 };
@@ -973,7 +975,7 @@ mod tests {
     #[test]
     fn a_lone_tilled_plot_shows_the_rounded_outer_corner_painting() {
         let mut app = painted_plot_app(Season::Fall);
-        let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Tilled);
+        let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Tilled { empty_nights: 0 });
         app.update();
         assert_eq!(
             plot_image_path(&app, plot),
@@ -1099,7 +1101,7 @@ mod tests {
     #[test]
     fn a_season_change_repaints_plots_painted_in_an_earlier_season() {
         let mut app = painted_plot_app(Season::Spring);
-        let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Tilled);
+        let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Tilled { empty_nights: 0 });
         app.update();
         app.update();
         *app.world_mut().resource_mut::<Season>() = Season::Winter;
@@ -1136,7 +1138,7 @@ mod tests {
     fn spawn_worked_patch(app: &mut App, tiles: &[(u32, u32)]) -> Vec<Entity> {
         tiles
             .iter()
-            .map(|&(tile_x, tile_y)| spawn_plot_soil(app, tile_x, tile_y, PlotStage::Tilled))
+            .map(|&(tile_x, tile_y)| spawn_plot_soil(app, tile_x, tile_y, PlotStage::Tilled { empty_nights: 0 }))
             .collect()
     }
 
@@ -1209,7 +1211,7 @@ mod tests {
     #[test]
     fn tilling_a_neighbor_repaints_the_edge_of_an_already_tilled_plot() {
         let mut app = painted_plot_app(Season::Spring);
-        let plot = spawn_plot_soil(&mut app, 5, 5, PlotStage::Tilled);
+        let plot = spawn_plot_soil(&mut app, 5, 5, PlotStage::Tilled { empty_nights: 0 });
         app.update();
         assert_eq!(
             plot_image_path(&app, plot),
@@ -1283,6 +1285,80 @@ mod tests {
             PlotStage::Ready {
                 crop: CropKind::Turnip
             }
+        );
+    }
+
+    fn set_plot_stage(app: &mut App, plot: Entity, stage: PlotStage) {
+        app.world_mut().get_mut::<CropPlot>(plot).unwrap().stage = stage;
+    }
+
+    fn plot_stage_of(app: &App, plot: Entity) -> PlotStage {
+        app.world().get::<CropPlot>(plot).unwrap().stage
+    }
+
+    #[test]
+    fn a_harvested_plot_keeps_the_dry_tilled_painting_and_reverts_on_the_third_empty_night() {
+        let mut app = painted_plot_app(Season::Spring);
+        let plot = spawn_plot_soil(
+            &mut app,
+            4,
+            2,
+            PlotStage::Ready {
+                crop: CropKind::Turnip,
+            },
+        );
+        let stage = plot_stage_of(&app, plot);
+        set_plot_stage(&mut app, plot, harvest_plot(stage).0);
+        app.update();
+        assert_eq!(
+            plot_stage_of(&app, plot),
+            PlotStage::Tilled { empty_nights: 0 }
+        );
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_corner_outer_grass_tilled_spring_a.png"
+        );
+
+        for empty_nights in 1..=2 {
+            let stage = plot_stage_of(&app, plot);
+            set_plot_stage(&mut app, plot, advance_plot_day(stage));
+            app.update();
+            assert_eq!(
+                plot_stage_of(&app, plot),
+                PlotStage::Tilled { empty_nights }
+            );
+            assert_eq!(
+                plot_image_path(&app, plot),
+                "homestead/tiles/tile_corner_outer_grass_tilled_spring_a.png"
+            );
+        }
+
+        let stage = plot_stage_of(&app, plot);
+        set_plot_stage(&mut app, plot, advance_plot_day(stage));
+        app.update();
+        assert_eq!(plot_stage_of(&app, plot), PlotStage::Soil);
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_corner_outer_grass_untilled_spring_a.png"
+        );
+    }
+
+    #[test]
+    fn a_pickaxe_hit_repaints_an_empty_tilled_plot_as_untilled_soil() {
+        let mut app = painted_plot_app(Season::Spring);
+        let plot = spawn_plot_soil(&mut app, 4, 2, PlotStage::Tilled { empty_nights: 1 });
+        app.update();
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_corner_outer_grass_tilled_spring_a.png"
+        );
+        let stage = plot_stage_of(&app, plot);
+        set_plot_stage(&mut app, plot, revert_empty_tilled_plot(stage).0);
+        app.update();
+        assert_eq!(plot_stage_of(&app, plot), PlotStage::Soil);
+        assert_eq!(
+            plot_image_path(&app, plot),
+            "homestead/tiles/tile_corner_outer_grass_untilled_spring_a.png"
         );
     }
 
