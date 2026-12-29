@@ -7,6 +7,7 @@ use super::layout::MineEntity;
 
 pub const PICKAXE_SWING_SECONDS: f32 = 0.3;
 pub const DWARF_PICKAXE_SWING_FRAME_COUNT: usize = 4;
+const PICKAXE_SWING_SOURCE_SIZE: Vec2 = Vec2::new(48.0, 60.0);
 
 #[derive(Resource, Clone)]
 pub struct DwarfPickaxeSwingFrames(pub [Handle<Image>; DWARF_PICKAXE_SWING_FRAME_COUNT]);
@@ -65,6 +66,10 @@ pub fn animate_pickaxe_swing(
         if let Ok(mut player_sprite) = player_sprites.get_single_mut() {
             player_sprite.image = swing_frames.0[frame].clone();
             player_sprite.rect = None;
+            crate::overworld::sprites::double_exploration_player_size(
+                &mut player_sprite,
+                PICKAXE_SWING_SOURCE_SIZE,
+            );
         }
         if swing.timer.just_finished() {
             landed_swings.send(PickaxeSwingLanded {

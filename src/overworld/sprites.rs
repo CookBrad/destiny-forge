@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 
 pub const ENV_ROOT: &str = "overworld/environment";
 pub const OVERWORLD_ROOT: &str = "overworld";
@@ -8,12 +9,30 @@ pub const ANIMAL_CELL: u32 = 16;
 pub const ANIMAL_SHEET_COLS: u32 = 8;
 pub const ANIMAL_SHEET_ROWS: u32 = 12;
 
-/// Homestead dwarf sheet is 16×28. Height places the feet on the surface.
 pub const PLAYER_SPRITE_HEIGHT: f32 = 28.0;
+const EXPLORATION_PLAYER_DRAWING_SCALE: f32 = 2.0;
+const EXPLORATION_PLAYER_SOURCE_SIZE: Vec2 = Vec2::new(16.0, PLAYER_SPRITE_HEIGHT);
 pub const PLAYER_ANIM_FRAMES: usize = 4;
 pub const PLAYER_EAT_FRAMES: usize = 4;
 
 pub const FORGE_FURNACE_HEIGHT: f32 = 80.0;
+
+pub(crate) fn exploration_player_sprite(image: Handle<Image>) -> Sprite {
+    let mut sprite = Sprite { image, ..default() };
+    restore_exploration_player_size(&mut sprite);
+    sprite
+}
+
+pub(crate) fn restore_exploration_player_size(sprite: &mut Sprite) {
+    double_exploration_player_size(sprite, EXPLORATION_PLAYER_SOURCE_SIZE);
+}
+
+pub(crate) fn double_exploration_player_size(sprite: &mut Sprite, source_size: Vec2) {
+    let size = source_size * EXPLORATION_PLAYER_DRAWING_SCALE;
+    let feet = -PLAYER_SPRITE_HEIGHT * 0.5;
+    sprite.custom_size = Some(size);
+    sprite.anchor = Anchor::Custom(Vec2::new(0.0, feet / size.y));
+}
 
 #[derive(Clone)]
 pub struct HomesteadPlayerFrames {
