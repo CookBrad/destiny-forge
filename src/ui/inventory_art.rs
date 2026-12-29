@@ -11,6 +11,7 @@ pub struct InventoryUiArt {
     pub slot: Handle<Image>,
     pub slot_selected: Handle<Image>,
     pub close_button: Handle<Image>,
+    pub gold: Handle<Image>,
 }
 
 pub fn load_inventory_ui_art(mut commands: Commands, asset_server: Res<AssetServer>) {
@@ -19,6 +20,7 @@ pub fn load_inventory_ui_art(mut commands: Commands, asset_server: Res<AssetServ
         slot: load_linear_image(&asset_server, "ui/inventory/slot_inventory.png"),
         slot_selected: load_linear_image(&asset_server, "ui/inventory/slot_selected_inventory.png"),
         close_button: load_linear_image(&asset_server, "ui/inventory/button_close.png"),
+        gold: load_linear_image(&asset_server, "ui/inventory/currency_gold.png"),
     });
 }
 

@@ -10,10 +10,10 @@ use super::action_bar_position::ActionBarScreenEdge;
 
 const GHOST_SIZE: f32 = 40.0;
 const GHOST_LAYER: i32 = 400;
-const FRAME_WIDTH: f32 = 498.0;
+const FRAME_WIDTH: f32 = 538.0;
 const FRAME_HEIGHT: f32 = 78.0;
 const SLOT_SIZE: f32 = 54.0;
-const SLOT_ORIGIN_LEFT: f32 = 12.0;
+const SLOT_ORIGIN_LEFT: f32 = 32.0;
 const SLOT_ORIGIN_TOP: f32 = 12.0;
 const SLOT_STRIDE: f32 = 60.0;
 const BAR_EDGE_MARGIN: f32 = 14.0;

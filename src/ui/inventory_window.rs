@@ -149,7 +149,7 @@ pub fn spawn_inventory_window(
                                 selected_slot_index,
                             );
                             spawn_loadout_strip(panel, loadout, access);
-                            spawn_currency_footer(panel, wallet);
+                            spawn_currency_footer(panel, wallet, art);
                         });
                 });
         });
@@ -489,7 +489,7 @@ fn eat_hint(access: LoadoutSwapAccess) -> &'static str {
     }
 }
 
-fn spawn_currency_footer(parent: &mut ChildBuilder<'_>, wallet: &Wallet) {
+fn spawn_currency_footer(parent: &mut ChildBuilder<'_>, wallet: &Wallet, art: &InventoryUiArt) {
     parent
         .spawn((
             Node {
@@ -505,12 +505,12 @@ fn spawn_currency_footer(parent: &mut ChildBuilder<'_>, wallet: &Wallet) {
             BackgroundColor(Color::NONE),
         ))
         .with_children(|footer| {
-            spawn_coin_display(footer, Color::srgb(0.92, 0.76, 0.18), "$", &wallet.gold.to_string(), InventoryGoldAmount);
-            spawn_coin_display(footer, Color::srgb(0.72, 0.74, 0.78), "*", &wallet.sparks.amount().to_string(), InventorySparksAmount);
+            spawn_coin_display(footer, (stretched_image(&art.gold), Node { width: Val::Px(22.0), height: Val::Px(22.0), ..default() }), &wallet.gold.to_string(), InventoryGoldAmount);
+            spawn_coin_display(footer, (InventoryCurrencyMark, Text::new("*"), TextFont { font_size: 18.0, ..default() }, TextColor(Color::srgb(0.72, 0.74, 0.78))), &wallet.sparks.amount().to_string(), InventorySparksAmount);
         });
 }
 
-fn spawn_coin_display(parent: &mut ChildBuilder<'_>, coin_color: Color, mark: &str, amount: &str, amount_marker: impl Bundle) {
+fn spawn_coin_display(parent: &mut ChildBuilder<'_>, mark: impl Bundle, amount: &str, amount_marker: impl Bundle) {
     parent
         .spawn(Node {
             flex_direction: FlexDirection::Row,
@@ -519,7 +519,7 @@ fn spawn_coin_display(parent: &mut ChildBuilder<'_>, coin_color: Color, mark: &s
             ..default()
         })
         .with_children(|group| {
-            group.spawn((InventoryCurrencyMark, Text::new(mark), TextFont { font_size: 18.0, ..default() }, TextColor(coin_color)));
+            group.spawn(mark);
             group.spawn((amount_marker, Text::new(amount), TextFont { font_size: 18.0, ..default() }, TextColor(Color::srgb(0.9, 0.88, 0.84))));
         });
 }
@@ -1061,7 +1061,7 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(Inventory::default()).init_resource::<Loadout>().insert_resource(Wallet { gold: 250, sparks: DestinySpark(4) });
         app.world_mut().run_system_once(spawn_inventory_with_wallet).unwrap();
-        assert_eq!(currency_marks(&mut app), vec!["$", "*"]);
+        assert_eq!(currency_marks(&mut app), vec!["*"]);
     }
 
     #[test]
