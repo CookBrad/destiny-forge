@@ -154,8 +154,8 @@ mod tests {
             .add_systems(Startup, load_painted_sprites);
         app.update();
         let painted = app.world().resource::<PaintedSprites>();
-        assert_eq!(painted.sets.len(), 151);
-        assert_eq!(painted.waiting_for_mipmaps.len(), 267);
+        assert_eq!(painted.sets.len(), 263);
+        assert_eq!(painted.waiting_for_mipmaps.len(), 491);
         let grass = &painted.sets["tile_grass_spring"];
         assert_eq!(grass.frames.len(), 3);
         assert_eq!(grass.world_size, Vec2::splat(32.0));
