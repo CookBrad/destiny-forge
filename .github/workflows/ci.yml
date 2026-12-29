@@ -31,8 +31,15 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - name: cargo build
+        run: cargo build --locked --all-targets
+        env:
+          RUSTFLAGS: "-D warnings"
+
       - name: cargo test
         run: cargo test --locked --bin destiny_forge
+        env:
+          RUSTFLAGS: "-D warnings"
 
       - name: Python draw helper tests
         run: |
