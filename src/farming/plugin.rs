@@ -141,7 +141,7 @@ impl Plugin for FarmingPlugin {
             )
             .add_systems(
                 Update,
-                super::soil_blend::blend_worked_plot_soil
+                super::narrow_soil::paint_narrow_plot_soil
                     .after(paint_plot_soil)
                     .run_if(in_state(GameState::Overworld)),
             )
