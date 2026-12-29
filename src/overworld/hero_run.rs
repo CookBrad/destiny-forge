@@ -9,10 +9,14 @@ const HERO_RUN_FRAME_SECONDS: f32 = 0.09;
 const HERO_RUN_FRAME_COUNT: usize = 8;
 const HERO_RUN_CELL: Vec2 = Vec2::new(192.0, 224.0);
 const HERO_RUN_PIN: Vec2 = Vec2::new(96.0, 214.0);
+const HERO_IDLE_FRAME_SECONDS: f32 = 0.18;
+const HERO_IDLE_FRAME_COUNT: usize = 6;
+const HERO_IDLE_PIN: Vec2 = Vec2::new(96.0, 220.0);
 
 #[derive(Component, Default)]
 pub(crate) struct HeroRunAnimation {
     elapsed_seconds: f32,
+    idling: bool,
 }
 
 #[derive(Component)]
@@ -33,14 +37,38 @@ pub(crate) fn paint_hero_run(
     sprite: &mut Sprite,
     delta_seconds: f32,
 ) {
-    let frame = ((animation.elapsed_seconds / HERO_RUN_FRAME_SECONDS) + 1.0e-3) as usize
-        % HERO_RUN_FRAME_COUNT;
-    paint_hero_run_layer(painted, sprite, "hero_run", frame);
-    animation.elapsed_seconds = (animation.elapsed_seconds + delta_seconds.max(0.0))
-        % (HERO_RUN_FRAME_SECONDS * HERO_RUN_FRAME_COUNT as f32);
+    if animation.idling {
+        animation.elapsed_seconds = 0.0;
+        animation.idling = false;
+    }
+    let frame = next_hero_frame(
+        animation,
+        HERO_RUN_FRAME_SECONDS,
+        HERO_RUN_FRAME_COUNT,
+        delta_seconds,
+    );
+    paint_hero_run_layer(painted, sprite, "hero_run", frame, HERO_RUN_PIN);
 }
 
-fn paint_hero_run_layer(painted: &PaintedSprites, sprite: &mut Sprite, set_id: &str, frame: usize) {
+fn next_hero_frame(
+    animation: &mut HeroRunAnimation,
+    frame_seconds: f32,
+    frame_count: usize,
+    delta_seconds: f32,
+) -> usize {
+    let frame = ((animation.elapsed_seconds / frame_seconds) + 1.0e-3) as usize % frame_count;
+    animation.elapsed_seconds =
+        (animation.elapsed_seconds + delta_seconds.max(0.0)) % (frame_seconds * frame_count as f32);
+    frame
+}
+
+fn paint_hero_run_layer(
+    painted: &PaintedSprites,
+    sprite: &mut Sprite,
+    set_id: &str,
+    frame: usize,
+    pin: Vec2,
+) {
     painted.paint_sprite(sprite, set_id, 0);
     let start = HERO_RUN_CELL.x * frame as f32;
     sprite.rect = Some(Rect::new(
@@ -49,21 +77,38 @@ fn paint_hero_run_layer(painted: &PaintedSprites, sprite: &mut Sprite, set_id: &
         start + HERO_RUN_CELL.x,
         HERO_RUN_CELL.y,
     ));
-    sprite.anchor = hero_run_anchor(sprite.custom_size.unwrap_or(HERO_RUN_CELL));
+    sprite.anchor = hero_run_anchor(sprite.custom_size.unwrap_or(HERO_RUN_CELL), pin);
 }
 
-fn hero_run_anchor(size: Vec2) -> Anchor {
-    let pin = Vec2::new(
-        HERO_RUN_PIN.x / HERO_RUN_CELL.x - 0.5,
-        0.5 - HERO_RUN_PIN.y / HERO_RUN_CELL.y,
-    );
+fn hero_run_anchor(size: Vec2, pin: Vec2) -> Anchor {
+    let pin = Vec2::new(pin.x / HERO_RUN_CELL.x - 0.5, 0.5 - pin.y / HERO_RUN_CELL.y);
     let feet = Vec2::new(0.0, -PLAYER_SPRITE_HEIGHT * 0.5);
     Anchor::Custom(pin - feet / size)
+}
+
+pub(crate) fn paint_hero_idle(
+    painted: &PaintedSprites,
+    animation: &mut HeroRunAnimation,
+    sprite: &mut Sprite,
+    delta_seconds: f32,
+) {
+    if !animation.idling {
+        animation.elapsed_seconds = 0.0;
+        animation.idling = true;
+    }
+    let frame = next_hero_frame(
+        animation,
+        HERO_IDLE_FRAME_SECONDS,
+        HERO_IDLE_FRAME_COUNT,
+        delta_seconds,
+    );
+    paint_hero_run_layer(painted, sprite, "hero_idle", frame, HERO_IDLE_PIN);
 }
 
 pub(crate) fn paint_hero_run_glow(
     painted: &PaintedSprites,
     hero: &Sprite,
+    animation: &HeroRunAnimation,
     glow: &mut Sprite,
     visibility: &mut Visibility,
 ) {
@@ -71,7 +116,11 @@ pub(crate) fn paint_hero_run_glow(
         .rect
         .map(|rect| (rect.min.x / HERO_RUN_CELL.x) as usize)
         .unwrap_or(0);
-    paint_hero_run_layer(painted, glow, "hero_run_glow", frame);
+    if animation.idling {
+        paint_hero_run_layer(painted, glow, "hero_idle_glow", frame, HERO_IDLE_PIN);
+    } else {
+        paint_hero_run_layer(painted, glow, "hero_run_glow", frame, HERO_RUN_PIN);
+    }
     glow.flip_x = hero.flip_x;
     *visibility = Visibility::Visible;
 }
@@ -80,6 +129,7 @@ pub(crate) fn restore_existing_hero(sprite: &mut Sprite, animation: &mut HeroRun
     sprite.rect = None;
     super::sprites::restore_exploration_player_size(sprite);
     animation.elapsed_seconds = 0.0;
+    animation.idling = false;
 }
 
 #[cfg(test)]
@@ -202,15 +252,22 @@ mod tests {
 
     fn assert_idle(app: &App, player: Entity, glow: Entity) {
         let body = app.world().get::<Sprite>(player).unwrap();
-        assert_eq!(
-            path(app, body),
-            "player/non-combat/dwarf_m_idle_anim_f0.png"
-        );
-        assert_eq!(body.rect, None);
-        assert_double_sized_dwarf(body);
+        let layer = app.world().get::<Sprite>(glow).unwrap();
+        assert_eq!(path(app, body), "player/hero/hero_idle.png");
+        assert_eq!(path(app, layer), "player/hero/hero_idle_glow.png");
+        assert_eq!(body.rect, layer.rect);
+        assert!(body.rect.is_some());
+        assert_eq!(layer.flip_x, body.flip_x);
+        let pin = Vec2::new(0.0, 0.5 - 220.0 / 224.0);
+        for sprite in [body, layer] {
+            let size = sprite.custom_size.unwrap();
+            assert_eq!(size, Vec2::new(48.0, 56.0));
+            let feet = (pin - sprite.anchor.as_vec()) * size;
+            assert!((feet - Vec2::new(0.0, -14.0)).length() < 0.001);
+        }
         assert_eq!(
             app.world().get::<Visibility>(glow),
-            Some(&Visibility::Hidden)
+            Some(&Visibility::Visible)
         );
     }
 
@@ -300,5 +357,73 @@ mod tests {
             app.world().get::<Visibility>(glow),
             Some(&Visibility::Hidden)
         );
+    }
+
+    #[test]
+    fn the_standing_hero_loops_six_idle_frames_and_restarts_running_from_the_first_frame() {
+        let mut app = hero_app();
+        let (player, glow) = spawn_hero(&mut app);
+        app.update();
+        let mut frames = Vec::new();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+            0.18,
+        )));
+        for _ in 0..7 {
+            app.update();
+            assert_idle(&app, player, glow);
+            frames.push(
+                (app.world()
+                    .get::<Sprite>(player)
+                    .unwrap()
+                    .rect
+                    .unwrap()
+                    .min
+                    .x
+                    / 192.0) as usize,
+            );
+        }
+        assert_eq!(frames, vec![0, 1, 2, 3, 4, 5, 0]);
+
+        press(&mut app, KeyCode::KeyA);
+        app.update();
+        let body = app.world().get::<Sprite>(player).unwrap();
+        assert_eq!(path(&app, body), "player/hero/hero_run.png");
+        assert_eq!(body.rect.unwrap().min.x, 0.0);
+
+        press(&mut app, KeyCode::KeyE);
+        app.update();
+        assert_idle(&app, player, glow);
+        let body = app.world().get::<Sprite>(player).unwrap();
+        assert_eq!(body.rect.unwrap().min.x, 0.0);
+        assert!(body.flip_x);
+    }
+
+    #[test]
+    fn finishing_a_meal_returns_the_hero_to_the_first_painted_idle_frame() {
+        use bevy::ecs::system::RunSystemOnce;
+
+        let mut app = hero_app();
+        let (player, glow) = spawn_hero(&mut app);
+        app.update();
+        press(&mut app, KeyCode::KeyA);
+        app.update();
+        app.world_mut()
+            .entity_mut(player)
+            .insert(HomesteadEatCycle {
+                elapsed_secs: HomesteadEatCycle::duration_secs(),
+            });
+        app.world_mut()
+            .run_system_once(play_homestead_eat_cycle)
+            .unwrap();
+        app.world_mut().flush();
+        assert!(app.world().get::<HomesteadEatCycle>(player).is_none());
+        assert_idle(&app, player, glow);
+        let body = app.world().get::<Sprite>(player).unwrap();
+        assert_eq!(body.rect.unwrap().min.x, 0.0);
+        assert!(body.flip_x);
+
+        press(&mut app, KeyCode::KeyE);
+        app.update();
+        assert_idle(&app, player, glow);
     }
 }
