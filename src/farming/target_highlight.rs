@@ -120,38 +120,60 @@ mod tests {
     use crate::farming::select_action_bar_slot::select_action_bar_slot_from_number_keys;
     use crate::farming::tools::EquippedTool;
     use crate::items::MaterialId;
-    use crate::overworld::sprites::PLAYER_SPRITE_HEIGHT;
 
     #[test]
-    fn highlight_marks_the_exact_plot_targeted_by_the_hero_feet() {
+    fn highlight_marks_the_plot_adjacent_to_the_player_position_in_every_direction() {
         let mut app = highlight_test_app();
-        spawn_player_with_feet(
-            &mut app,
-            Vec2::new(6.0 * TILE + 16.0, 6.0 * TILE + 30.0),
-            Vec2::X,
-        );
-        app.world_mut().spawn(CropPlot {
-            tile_x: 7,
-            tile_y: 6,
-            stage: PlotStage::Soil,
-        });
-        app.world_mut().spawn(CropPlot {
-            tile_x: 7,
-            tile_y: 7,
-            stage: PlotStage::Soil,
-        });
+        let player_position = Vec2::new(6.0 * TILE + 16.0, 6.0 * TILE + 30.0);
+        spawn_player_at(&mut app, player_position, Vec2::X);
+        for tile_x in 5..=7 {
+            for tile_y in 5..=7 {
+                app.world_mut().spawn(CropPlot {
+                    tile_x,
+                    tile_y,
+                    stage: PlotStage::Soil,
+                });
+            }
+        }
 
-        app.update();
+        for (facing, expected) in [
+            (Vec2::X, (7, 6)),
+            (Vec2::NEG_X, (5, 6)),
+            (Vec2::Y, (6, 7)),
+            (Vec2::NEG_Y, (6, 5)),
+        ] {
+            app.world_mut()
+                .query_filtered::<&mut PlayerFacing, With<OverworldPlayer>>()
+                .single_mut(app.world_mut())
+                .dir = facing;
+            app.update();
 
-        let (transform, visibility) = highlight_state(&mut app);
-        assert_eq!(visibility, Visibility::Visible);
-        assert_eq!(transform.translation.truncate(), tile_center(7, 6));
+            let plots: Vec<CropPlot> = app
+                .world_mut()
+                .query::<&CropPlot>()
+                .iter(app.world())
+                .map(|plot| CropPlot {
+                    tile_x: plot.tile_x,
+                    tile_y: plot.tile_y,
+                    stage: plot.stage,
+                })
+                .collect();
+            let target = target_plot_for_player(player_position, facing, plots.iter());
+            assert_eq!(target, Some(expected));
+
+            let (transform, visibility) = highlight_state(&mut app);
+            assert_eq!(visibility, Visibility::Visible);
+            assert_eq!(
+                transform.translation.truncate(),
+                tile_center(expected.0, expected.1)
+            );
+        }
     }
 
     #[test]
     fn highlight_hides_when_no_plot_is_targeted_or_a_window_opens() {
         let mut app = highlight_test_app();
-        spawn_player_with_feet(&mut app, tile_center(3, 6), Vec2::NEG_X);
+        spawn_player_at(&mut app, tile_center(3, 6), Vec2::NEG_X);
         app.world_mut().spawn(CropPlot {
             tile_x: 4,
             tile_y: 6,
@@ -197,7 +219,7 @@ mod tests {
     }
 
     fn setup_targeted_plot(app: &mut App) {
-        spawn_player_with_feet(app, tile_center(3, 6), Vec2::X);
+        spawn_player_at(app, tile_center(3, 6), Vec2::X);
         app.world_mut().spawn(CropPlot {
             tile_x: 4,
             tile_y: 6,
@@ -323,11 +345,10 @@ mod tests {
         app
     }
 
-    fn spawn_player_with_feet(app: &mut App, feet: Vec2, facing: Vec2) {
-        let center = Vec2::new(feet.x, feet.y + PLAYER_SPRITE_HEIGHT * 0.5);
+    fn spawn_player_at(app: &mut App, player_position: Vec2, facing: Vec2) {
         app.world_mut().spawn((
             OverworldPlayer,
-            Transform::from_translation(center.extend(5.0)),
+            Transform::from_translation(player_position.extend(5.0)),
             PlayerFacing { dir: facing },
         ));
     }
