@@ -252,7 +252,7 @@ mod tests {
                 highlight_state(&mut app).1,
                 Visibility::Hidden,
                 "{}",
-                material.label()
+                material.display_name()
             );
         }
     }
