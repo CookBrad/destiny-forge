@@ -3,7 +3,6 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::core::{PlayerProfile, ProfileDirty, ToolEnergy};
-use crate::graphics::TILE;
 use crate::input::{Action, ActionState};
 use crate::items::{Inventory, MaterialId};
 use crate::overworld::movement::{OverworldPlayer, OverworldVelocity};
@@ -12,10 +11,8 @@ use crate::ui::inventory_window::InventoryWindowOpen;
 
 use super::actions::{apply_tool, log_action};
 use super::persist::capture_plots;
-use super::plots::{facing_tile, tile_coords_from_world, CropPlot, PlayerFacing};
+use super::plots::{target_plot_for_player, CropPlot, PlayerFacing};
 use super::tools::EquippedTool;
-
-const PLOT_TARGET_RANGE: f32 = TILE * 1.35;
 
 pub fn update_player_facing(
     mut player: Query<(&OverworldVelocity, &mut PlayerFacing), With<OverworldPlayer>>,
@@ -98,7 +95,8 @@ pub fn use_homestead_tool(
         return;
     };
     let player_pos = transform.translation.truncate();
-    let Some((tile_x, tile_y)) = find_target_tiles(player_pos, facing.dir, &plots) else {
+    let Some((tile_x, tile_y)) = target_plot_for_player(player_pos, facing.dir, plots.iter())
+    else {
         info!("No crop plot in range. Equipped: {}.", equipped.0.label());
         return;
     };
@@ -162,56 +160,16 @@ pub fn capture_crop_plots_on_exit(
     dirty.mark();
 }
 
-fn find_target_tiles(
-    player_pos: Vec2,
-    facing: Vec2,
-    plots: &Query<&mut CropPlot>,
-) -> Option<(u32, u32)> {
-    let (face_tx, face_ty) = facing_tile(player_pos, facing);
-    let (stand_tx, stand_ty) = tile_coords_from_world(player_pos);
-
-    let mut best_facing = None;
-    let mut best_standing = None;
-    let mut best_near: Option<(u32, u32, f32)> = None;
-
-    for plot in plots.iter() {
-        if plot.tile_x == face_tx && plot.tile_y == face_ty {
-            best_facing = Some((plot.tile_x, plot.tile_y));
-        }
-        if plot.tile_x == stand_tx && plot.tile_y == stand_ty {
-            best_standing = Some((plot.tile_x, plot.tile_y));
-        }
-        let center = plot_center(plot.tile_x, plot.tile_y);
-        let distance = player_pos.distance(center);
-        if distance <= PLOT_TARGET_RANGE {
-            let better = best_near
-                .map(|(_, _, best_distance)| distance < best_distance)
-                .unwrap_or(true);
-            if better {
-                best_near = Some((plot.tile_x, plot.tile_y, distance));
-            }
-        }
-    }
-
-    best_facing
-        .or(best_standing)
-        .or(best_near.map(|(x, y, _)| (x, y)))
-}
-
-fn plot_center(tile_x: u32, tile_y: u32) -> Vec2 {
-    Vec2::new(
-        tile_x as f32 * TILE + TILE * 0.5,
-        tile_y as f32 * TILE + TILE * 0.5,
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::core::TempSaveRoot;
     use crate::farming::crops::PlotStage;
     use crate::farming::tools::HomesteadTool;
+    use crate::graphics::TILE;
     use crate::input::action_state_after_pressing;
+    use crate::overworld::layout::tile_center;
+    use crate::overworld::sprites::PLAYER_SPRITE_HEIGHT;
 
     const SOIL_TILE_X: u32 = 4;
     const SOIL_TILE_Y: u32 = 2;
@@ -334,7 +292,7 @@ mod tests {
             .insert_resource(ProfileDirty(false))
             .insert_resource(PlayerProfile::default())
             .add_systems(Update, use_homestead_tool);
-        let center = plot_center(SOIL_TILE_X, SOIL_TILE_Y);
+        let center = tile_center(SOIL_TILE_X, SOIL_TILE_Y);
         app.world_mut().spawn((
             OverworldPlayer,
             Transform::from_translation(center.extend(0.0)),
@@ -357,7 +315,10 @@ mod tests {
             .init_asset::<Image>()
             .insert_resource(crate::core::Season::Spring)
             .insert_resource(EquippedTool(HomesteadTool::WateringCan))
-            .add_systems(Startup, crate::graphics::painted_sprites::load_painted_sprites)
+            .add_systems(
+                Startup,
+                crate::graphics::painted_sprites::load_painted_sprites,
+            )
             .add_systems(
                 Update,
                 super::super::plots::paint_plot_soil.after(use_homestead_tool),
@@ -427,5 +388,116 @@ mod tests {
     fn plot_stage(app: &mut App) -> PlotStage {
         let mut plots = app.world_mut().query::<&CropPlot>();
         plots.single(app.world()).stage
+    }
+
+    #[test]
+    fn facing_each_cardinal_direction_targets_the_plot_adjacent_to_the_hero_feet() {
+        let feet = tile_center(6, 6);
+        let cases = [
+            (Vec2::X, (7, 6)),
+            (Vec2::NEG_X, (5, 6)),
+            (Vec2::Y, (6, 7)),
+            (Vec2::NEG_Y, (6, 5)),
+        ];
+        for (facing, expected) in cases {
+            let tilled = tilled_plot_after_hoe_at_feet(
+                feet,
+                facing,
+                &[(6, 6), (7, 6), (5, 6), (6, 7), (6, 5)],
+            );
+            assert_eq!(tilled, vec![expected]);
+        }
+    }
+
+    #[test]
+    fn feet_near_every_tile_edge_target_the_exact_adjacent_plot() {
+        let edges = [
+            Vec2::new(6.0 * TILE + 1.0, 6.0 * TILE + 1.0),
+            Vec2::new(6.0 * TILE + 31.0, 6.0 * TILE + 1.0),
+            Vec2::new(6.0 * TILE + 1.0, 6.0 * TILE + 31.0),
+            Vec2::new(6.0 * TILE + 31.0, 6.0 * TILE + 31.0),
+        ];
+        let plots = [
+            (6, 6),
+            (7, 6),
+            (5, 6),
+            (6, 7),
+            (6, 5),
+            (7, 7),
+            (5, 7),
+            (6, 8),
+        ];
+        for feet in edges {
+            assert_eq!(
+                tilled_plot_after_hoe_at_feet(feet, Vec2::X, &plots),
+                vec![(7, 6)]
+            );
+            assert_eq!(
+                tilled_plot_after_hoe_at_feet(feet, Vec2::NEG_X, &plots),
+                vec![(5, 6)]
+            );
+            assert_eq!(
+                tilled_plot_after_hoe_at_feet(feet, Vec2::Y, &plots),
+                vec![(6, 7)]
+            );
+            assert_eq!(
+                tilled_plot_after_hoe_at_feet(feet, Vec2::NEG_Y, &plots),
+                vec![(6, 5)]
+            );
+        }
+    }
+
+    #[test]
+    fn standing_outside_the_field_facing_away_does_not_till_a_plot_behind_the_hero() {
+        let tilled = tilled_plot_after_hoe_at_feet(tile_center(3, 6), Vec2::NEG_X, &[(4, 6)]);
+        assert!(tilled.is_empty());
+    }
+
+    #[test]
+    fn facing_past_tile_zero_falls_back_to_standing_plot_without_underflow() {
+        let tilled_left = tilled_plot_after_hoe_at_feet(tile_center(0, 0), Vec2::NEG_X, &[(0, 0)]);
+        let tilled_down = tilled_plot_after_hoe_at_feet(tile_center(0, 0), Vec2::NEG_Y, &[(0, 0)]);
+        assert_eq!(tilled_left, vec![(0, 0)]);
+        assert_eq!(tilled_down, vec![(0, 0)]);
+    }
+
+    fn tilled_plot_after_hoe_at_feet(
+        feet: Vec2,
+        facing: Vec2,
+        plot_coords: &[(u32, u32)],
+    ) -> Vec<(u32, u32)> {
+        let (_save_root, mut app) =
+            homestead_tool_app(InventoryWindowOpen(false), ForgeWindowOpen(false));
+        let existing: Vec<Entity> = app
+            .world_mut()
+            .query_filtered::<Entity, With<CropPlot>>()
+            .iter(app.world())
+            .collect();
+        for entity in existing {
+            app.world_mut().despawn(entity);
+        }
+        let player_center = Vec2::new(feet.x, feet.y + PLAYER_SPRITE_HEIGHT * 0.5);
+        let (mut transform, mut player_facing) = app
+            .world_mut()
+            .query_filtered::<(&mut Transform, &mut PlayerFacing), With<OverworldPlayer>>()
+            .single_mut(app.world_mut());
+        transform.translation = player_center.extend(0.0);
+        player_facing.dir = facing;
+        for &(tile_x, tile_y) in plot_coords {
+            app.world_mut().spawn(CropPlot {
+                tile_x,
+                tile_y,
+                stage: PlotStage::Soil,
+            });
+        }
+
+        app.update();
+
+        app.world_mut()
+            .query::<&CropPlot>()
+            .iter(app.world())
+            .filter(|plot| matches!(plot.stage, PlotStage::Tilled { .. }))
+            .map(|plot| (plot.tile_x, plot.tile_y))
+            .collect()
     }
 }

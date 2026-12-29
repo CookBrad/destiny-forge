@@ -27,6 +27,7 @@ use super::select_action_bar_slot::{
     cycle_action_bar_slot_from_mouse_wheel, select_action_bar_slot_from_click,
     select_action_bar_slot_from_number_keys,
 };
+use super::target_highlight::{spawn_plot_target_highlight, sync_plot_target_highlight};
 use super::tools::EquippedTool;
 use super::use_tool::{
     capture_crop_plots_on_exit, ensure_starter_kit, update_player_facing, use_homestead_tool,
@@ -50,6 +51,7 @@ impl Plugin for FarmingPlugin {
                     ensure_starter_kit,
                     load_action_bar_art,
                     setup_action_bar_hud,
+                    spawn_plot_target_highlight,
                 )
                     .chain()
                     .after(setup_overworld),
@@ -127,6 +129,12 @@ impl Plugin for FarmingPlugin {
                 Update,
                 show_crop_sprites
                     .after(sync_plot_visuals)
+                    .run_if(in_state(GameState::Overworld)),
+            )
+            .add_systems(
+                Update,
+                sync_plot_target_highlight
+                    .after(update_player_facing)
                     .run_if(in_state(GameState::Overworld)),
             )
             .add_systems(
