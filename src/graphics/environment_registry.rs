@@ -61,6 +61,7 @@ impl EnvironmentSetRecord {
         UVec2::from(self.cell).as_vec2() * self.source_scale
     }
 
+    #[cfg(test)]
     pub(crate) fn source_pixels_per_world_unit(&self) -> f32 {
         1.0 / self.source_scale
     }

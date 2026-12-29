@@ -2,7 +2,6 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 pub const ENV_ROOT: &str = "overworld/environment";
-pub const OVERWORLD_ROOT: &str = "overworld";
 pub const PLAYER_NON_COMBAT_ROOT: &str = "player/non-combat";
 pub const ANIMAL_SHEET: &str = "overworld/animals/quadraped.png";
 pub const ANIMAL_CELL: u32 = 16;
@@ -83,11 +82,7 @@ pub struct OverworldArt {
     pub wall: Handle<Image>,
     pub soil: Handle<Image>,
     pub roof: Handle<Image>,
-    /// 1×1 white pixel. Grid strokes are solid fills sized in world units, not a stretched tile.
     pub grid_line: Handle<Image>,
-    pub forge_furnace: Handle<Image>,
-    pub forge_workbench: Handle<Image>,
-    pub forge_anvil: Handle<Image>,
     pub player: HomesteadPlayerFrames,
     pub animal: Handle<Image>,
     pub animal_layout: Handle<TextureAtlasLayout>,
@@ -115,9 +110,6 @@ impl OverworldArt {
             soil: asset_server.load(format!("{ENV_ROOT}/floor_ground.png")),
             roof: asset_server.load(format!("{ENV_ROOT}/floor_platform.png")),
             grid_line: crate::graphics::solid_white_pixel(images),
-            forge_furnace: asset_server.load(format!("{OVERWORLD_ROOT}/forge_furnace.png")),
-            forge_workbench: asset_server.load(format!("{OVERWORLD_ROOT}/forge_workbench.png")),
-            forge_anvil: asset_server.load(format!("{OVERWORLD_ROOT}/forge_anvil.png")),
             player: HomesteadPlayerFrames::load(asset_server),
             animal,
             animal_layout,
