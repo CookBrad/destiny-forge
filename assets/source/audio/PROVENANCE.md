@@ -12,5 +12,4 @@ Tools: Python 3, NumPy, SciPy, FFmpeg. Output: OGG Vorbis, 44100 Hz, stereo, lib
 | File | Tool / method | Seed | Parameters | Measured LUFS | Measured dBTP | Date |
 | --- | --- | --- | --- | --- | --- | --- |
 | assets/audio/music/mine_upper.ogg | Python, NumPy, SciPy in-house procedural synthesis | 8001 | 128 s loop, 60 BPM, 32 bars, D minor; target -16 LUFS; reverb 6.5 s, decay 5.2 s; limiter ceiling -2.0 dB | -16.0 | -1.9 | 2026-12-29 |
-| assets/audio/ambience/amb_upper_base.ogg | Python, NumPy, SciPy in-house procedural synthesis | 8002 | 48 s loop; target -24 LUFS; reverb 5.0 s, decay 3.8 s; limiter ceiling -2.0 dB | -24.0 | -9.9 | 2026-12-29 |
-| assets/audio/ambience/amb_upper_deep.ogg | Python, NumPy, SciPy in-house procedural synthesis | 8003 | 57 s loop, detail seed 8004, cave air and distant drips; target -24 LUFS; reverb 6.0 s, decay 4.8 s; limiter ceiling -2.0 dB | -24.0 | -7.4 | 2026-12-29 |
+| assets/audio/ambience/ambience_upper_base.ogg | Python, NumPy, SciPy in-house procedural synthesis | 8002 | 48 s loop; target -24 LUFS; reverb 5.0 s, decay 3.8 s; limiter ceiling -2.0 dB | -24.0 | -9.9 | 2026-12-29 |
