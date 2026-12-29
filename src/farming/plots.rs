@@ -194,7 +194,7 @@ struct LayerVisual {
     sprite_kind: PlantSpriteKind,
 }
 
-fn watered_stage(stage: PlotStage) -> bool {
+pub(super) fn watered_stage(stage: PlotStage) -> bool {
     matches!(stage, PlotStage::Growing { watered: true, .. })
 }
 
@@ -604,7 +604,7 @@ fn plot_transition_variant(tile_x: u32, tile_y: u32) -> usize {
     ((tile_x.wrapping_mul(7) + tile_y.wrapping_mul(11)) % 2) as usize
 }
 
-fn season_tile_name(season: Season) -> &'static str {
+pub(super) fn season_tile_name(season: Season) -> &'static str {
     match season {
         Season::Spring => "spring",
         Season::Summer => "summer",
