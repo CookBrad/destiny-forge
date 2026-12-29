@@ -194,7 +194,7 @@ mod tests {
             Ok(Some(10))
         );
         assert_eq!(icon_visibility(&mut app, 6), Visibility::Visible);
-        assert_eq!(icon_image_path(&mut app, 6), "ui/tools/hoe_t1.png");
+        assert_eq!(icon_image_path(&mut app, 6), "ui/icons/tools.png");
         assert_eq!(count_label(&mut app, 6), "");
     }
 

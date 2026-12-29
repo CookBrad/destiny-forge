@@ -252,6 +252,7 @@ fn spawn_slot(
         .spawn((
             Button,
             InventorySlot { index },
+            super::ItemIconSource::Inventory(index),
             stretched_image(&slot_image(art, index == selected_slot_index)),
             Node {
                 width: Val::Px(SLOT_SIZE),
@@ -264,6 +265,8 @@ fn spawn_slot(
         .with_children(|slot| {
             slot.spawn((
                 InventorySlotIcon,
+                super::ItemIconLayer::Inventory,
+                ImageNode::default(),
                 Node {
                     width: Val::Px(38.0),
                     height: Val::Px(38.0),

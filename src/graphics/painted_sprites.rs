@@ -72,7 +72,7 @@ pub(crate) fn generate_painted_mipmaps(
     });
 }
 
-fn add_mip_chain(image: &mut Image) {
+pub(crate) fn add_mip_chain(image: &mut Image) {
     let descriptor = &image.texture_descriptor;
     if descriptor.mip_level_count > 1
         || !matches!(

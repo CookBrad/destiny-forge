@@ -25,7 +25,7 @@ pub(super) fn load_action_bar_art(mut commands: Commands, asset_server: Res<Asse
         frame: load_linear_image(&asset_server, FRAME_IMAGE_PATH),
         highlight: load_linear_image(&asset_server, HIGHLIGHT_IMAGE_PATH),
         slots: std::array::from_fn(|_| load_linear_image(&asset_server, SLOT_IMAGE_PATH)),
-        hoe_icon: asset_server.load("ui/tools/hoe_t1.png"),
+        hoe_icon: load_linear_image(&asset_server, "ui/icons/tools.png"),
     });
 }
 
@@ -129,6 +129,7 @@ fn action_bar_slot(
 ) -> (
     ActionBarSlotImage,
     ActionBarSlotIndex,
+    crate::ui::ItemIconSource,
     ImageNode,
     Node,
     BackgroundColor,
@@ -137,6 +138,7 @@ fn action_bar_slot(
     (
         ActionBarSlotImage,
         ActionBarSlotIndex(slot_index),
+        crate::ui::ItemIconSource::ActionBar(slot_index),
         image,
         node,
         background,
@@ -146,9 +148,10 @@ fn action_bar_slot(
 fn slot_item_icon(
     material: Option<MaterialId>,
     count: u32,
-) -> (ActionBarSlotIcon, Node, BackgroundColor, Visibility) {
+) -> (ActionBarSlotIcon, crate::ui::ItemIconLayer, Node, BackgroundColor, Visibility) {
     (
         ActionBarSlotIcon,
+        crate::ui::ItemIconLayer::ActionBarFallback,
         Node {
             position_type: PositionType::Absolute,
             left: Val::Px(8.0),
@@ -210,16 +213,17 @@ fn slot_item_icon_text(material: Option<MaterialId>, count: u32) -> String {
 fn hoe_icon(
     art: &ActionBarArt,
     visibility: Visibility,
-) -> (ActionBarSlotHoeIcon, ImageNode, Node, Visibility) {
+) -> (ActionBarSlotHoeIcon, crate::ui::ItemIconLayer, ImageNode, Node, Visibility) {
     (
         ActionBarSlotHoeIcon,
-        ImageNode::new(art.hoe_icon.clone()),
+        crate::ui::ItemIconLayer::ActionBarPainted,
+        crate::ui::hoe_atlas_image(art.hoe_icon.clone()),
         Node {
             position_type: PositionType::Absolute,
-            left: Val::Px(19.0),
-            top: Val::Px(19.0),
-            width: Val::Px(16.0),
-            height: Val::Px(16.0),
+            left: Val::Px(3.0),
+            top: Val::Px(3.0),
+            width: Val::Px(48.0),
+            height: Val::Px(48.0),
             ..default()
         },
         visibility,
@@ -570,7 +574,7 @@ mod tests {
     }
 
     #[test]
-    fn a_slot_that_holds_a_hoe_shows_the_hoe_icon_centered_at_its_native_size() {
+    fn a_slot_that_holds_a_hoe_shows_the_painted_hoe_icon_centered_at_48_pixels() {
         let mut app = app_ready_for_the_overworld();
         enter_overworld(&mut app);
         put_stack(&mut app, 10, MaterialId::Hoe, 1);
@@ -580,13 +584,13 @@ mod tests {
         let hoe = app.world().resource::<ActionBarArt>().hoe_icon.clone();
         assert_eq!(icon.visibility, Visibility::Visible);
         assert_eq!(icon.image.image, hoe);
-        assert_eq!(image_path(&icon.image.image), "ui/tools/hoe_t1.png");
-        assert!(matches!(icon.image.image_mode, NodeImageMode::Auto));
+        assert_eq!(image_path(&icon.image.image), "ui/icons/tools.png");
+        assert!(matches!(icon.image.image_mode, NodeImageMode::Stretch));
         assert_eq!(icon.node.position_type, PositionType::Absolute);
-        assert_eq!(icon.node.left, Val::Px(19.0));
-        assert_eq!(icon.node.top, Val::Px(19.0));
-        assert_eq!(icon.node.width, Val::Px(16.0));
-        assert_eq!(icon.node.height, Val::Px(16.0));
+        assert_eq!(icon.node.left, Val::Px(3.0));
+        assert_eq!(icon.node.top, Val::Px(3.0));
+        assert_eq!(icon.node.width, Val::Px(48.0));
+        assert_eq!(icon.node.height, Val::Px(48.0));
         let color_icon = icon_on_slot(&mut app, 6);
         assert_eq!(color_icon.visibility, Visibility::Hidden);
         assert_eq!(color_icon.color, Color::NONE);
@@ -619,7 +623,7 @@ mod tests {
     }
 
     #[test]
-    fn an_assigned_watering_can_or_seed_stack_shows_the_inventory_color_and_label() {
+    fn an_assigned_watering_can_shows_its_icon_and_seeds_show_the_inventory_color_and_label() {
         let mut app = app_ready_for_the_overworld();
         enter_overworld(&mut app);
         put_stack(&mut app, 11, MaterialId::WateringCan, 1);
@@ -631,9 +635,11 @@ mod tests {
         app.update();
 
         let watering_can = icon_on_slot(&mut app, 2);
-        assert_eq!(watering_can.visibility, Visibility::Visible);
-        assert_eq!(watering_can.color, Color::srgb(0.28, 0.48, 0.72));
-        assert_eq!(watering_can.label, "Water");
+        assert_eq!(watering_can.visibility, Visibility::Hidden);
+        let painted = hoe_icon_on_slot(&mut app, 2);
+        assert_eq!(painted.visibility, Visibility::Visible);
+        assert_eq!(image_path(&painted.image.image), "ui/icons/tools.png");
+        assert_eq!(painted.image.rect, Some(Rect::new(64.0, 0.0, 128.0, 64.0)));
 
         let turnip_seed = icon_on_slot(&mut app, 3);
         assert_eq!(turnip_seed.visibility, Visibility::Visible);
@@ -747,9 +753,9 @@ mod tests {
         enter_overworld(&mut app);
         let icon = hoe_icon_on_slot(&mut app, 5);
         assert_eq!(icon.visibility, Visibility::Visible);
-        assert_eq!(image_path(&icon.image.image), "ui/tools/hoe_t1.png");
-        assert_eq!(icon.node.width, Val::Px(16.0));
-        assert_eq!(icon.node.height, Val::Px(16.0));
+        assert_eq!(image_path(&icon.image.image), "ui/icons/tools.png");
+        assert_eq!(icon.node.width, Val::Px(48.0));
+        assert_eq!(icon.node.height, Val::Px(48.0));
         assert_eq!(count_label_on_slot(&mut app, 5).text, "");
     }
 
@@ -769,6 +775,8 @@ mod tests {
         .init_resource::<crate::ui::inventory_window::InventoryWindowOpen>()
         .init_resource::<crate::ui::forge_window::ForgeWindowOpen>()
         .add_event::<bevy::input::mouse::MouseWheel>()
+        .add_systems(PreStartup, crate::ui::item_icons::load_item_icons)
+        .add_systems(PostUpdate, crate::ui::item_icons::paint_item_icons)
         .add_systems(
             OnEnter(crate::core::GameState::Overworld),
             crate::overworld::setup::setup_overworld,
