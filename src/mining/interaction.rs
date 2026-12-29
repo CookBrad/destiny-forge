@@ -239,3 +239,103 @@ fn near_ladder(position: Vec2, ladders: &Query<&Transform, With<MineLadder>>) ->
         .iter()
         .any(|ladder| position.distance(ladder.translation.truncate()) <= LADDER_REACH)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio::MiningSound;
+    use crate::graphics::world_transform;
+    use crate::mining::layout::{OreNode, LADDER_TILE};
+    use crate::mining::pickaxe_swing_tests::{
+        finish_swing, headless_mine_with_copper_node_beside_player, press_space_for_one_frame,
+    };
+    use crate::mining::transition_tests::{
+        expire_map_transition_cooldown, headless_app_with_real_map_transition_systems,
+        move_player_to, press_key_e_for_one_frame, transition_to,
+    };
+    use crate::overworld::layout::tile_center;
+
+    #[test]
+    fn mining_outcomes_request_metal_hits_breaks_and_insufficient_tier_clanks() {
+        let (mut app, copper_node) = headless_mine_with_copper_node_beside_player();
+        app.add_event::<MiningSound>();
+        let mut cursor = app.world().resource::<Events<MiningSound>>().get_cursor();
+        let mut collect = |app: &App| -> Vec<MiningSound> {
+            cursor
+                .read(app.world().resource::<Events<MiningSound>>())
+                .copied()
+                .collect()
+        };
+        let frame = Some(("dwarf_m_pickaxe_swing", 3));
+
+        press_space_for_one_frame(&mut app);
+        assert!(collect(&app).is_empty());
+        finish_swing(&mut app);
+        assert_eq!(
+            collect(&app),
+            vec![MiningSound {
+                cue: "pick_hit_metal",
+                animation: frame,
+                gain: 1.0
+            }]
+        );
+
+        press_space_for_one_frame(&mut app);
+        finish_swing(&mut app);
+        assert!(app.world().get_entity(copper_node).is_err());
+        assert_eq!(
+            collect(&app),
+            [
+                ("pick_hit_metal", 0.501_187_2),
+                ("node_break_metal", 1.0),
+                ("node_burst", 1.0),
+            ]
+            .map(|(cue, gain)| MiningSound {
+                cue,
+                animation: frame,
+                gain,
+            })
+            .to_vec()
+        );
+
+        app.world_mut().spawn((
+            world_transform(tile_center(6, 5), 2.0),
+            Sprite::default(),
+            OreNode {
+                id: 1,
+                kind: OreKind::Iron,
+                hits_taken: 0,
+            },
+        ));
+        press_space_for_one_frame(&mut app);
+        assert_eq!(
+            collect(&app),
+            vec![MiningSound {
+                cue: "pick_clank",
+                animation: None,
+                gain: 1.0
+            }]
+        );
+    }
+
+    #[test]
+    fn using_the_exit_ladder_requests_one_climbing_step() {
+        let mut app = headless_app_with_real_map_transition_systems();
+        app.add_event::<MiningSound>();
+        app.update();
+        transition_to(&mut app, GameState::Mine);
+        expire_map_transition_cooldown(&mut app);
+        press_key_e_for_one_frame(&mut app);
+        assert!(app.world().resource::<Events<MiningSound>>().is_empty());
+
+        move_player_to(&mut app, tile_center(LADDER_TILE.0, LADDER_TILE.1));
+        press_key_e_for_one_frame(&mut app);
+        let sounds: Vec<_> = app
+            .world()
+            .resource::<Events<MiningSound>>()
+            .iter_current_update_events()
+            .map(|sound| (sound.cue, sound.animation, sound.gain))
+            .collect();
+        assert_eq!(sounds, vec![("ladder_climb", None, 1.0)]);
+    }
+}
