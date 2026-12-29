@@ -34,7 +34,7 @@ fn saved_from_plot(plot: &CropPlot) -> Option<SavedCropPlot> {
 fn saved_stage(stage: PlotStage) -> Option<SavedPlotStage> {
     match stage {
         PlotStage::Soil => None,
-        PlotStage::Tilled => Some(SavedPlotStage::Tilled),
+        PlotStage::Tilled { empty_nights } => Some(SavedPlotStage::Tilled { empty_nights }),
         PlotStage::Growing {
             crop,
             days,
@@ -52,7 +52,7 @@ fn saved_stage(stage: PlotStage) -> Option<SavedPlotStage> {
 
 fn live_stage(stage: SavedPlotStage) -> PlotStage {
     match stage {
-        SavedPlotStage::Tilled => PlotStage::Tilled,
+        SavedPlotStage::Tilled { empty_nights } => PlotStage::Tilled { empty_nights },
         SavedPlotStage::Growing {
             crop,
             days,
@@ -103,7 +103,7 @@ mod tests {
         CropPlot {
             tile_x: 5,
             tile_y: 7,
-            stage: PlotStage::Tilled,
+            stage: PlotStage::Tilled { empty_nights: 0 },
         }
     }
 
@@ -156,7 +156,7 @@ mod tests {
                 watered: true,
             }
         );
-        assert_eq!(restored_stage(&loaded.homestead.crop_plots, 5, 7), PlotStage::Tilled);
+        assert_eq!(restored_stage(&loaded.homestead.crop_plots, 5, 7), PlotStage::Tilled { empty_nights: 0 });
         assert_eq!(
             restored_stage(&loaded.homestead.crop_plots, 6, 7),
             PlotStage::Ready {
@@ -178,13 +178,13 @@ mod tests {
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0].tile_x, 5);
         assert_eq!(saved[0].tile_y, 7);
-        assert_eq!(saved[0].stage, SavedPlotStage::Tilled);
+        assert_eq!(saved[0].stage, SavedPlotStage::Tilled { empty_nights: 0 });
         assert_eq!(restored_stage(&saved, 4, 7), PlotStage::Soil);
         assert_eq!(restored_stage(&saved, 8, 8), PlotStage::Soil);
     }
 
     #[test]
-    fn harvest_back_to_soil_drops_entry() {
+    fn harvest_keeps_the_plot_saved_as_freshly_tilled() {
         let before = [
             CropPlot {
                 tile_x: 4,
@@ -198,13 +198,38 @@ mod tests {
         let saved = capture_plots(before.iter());
         assert_eq!(saved.len(), 2);
 
-        let after = [soil_at(4, 7), tilled()];
+        let after = [
+            CropPlot {
+                tile_x: 4,
+                tile_y: 7,
+                stage: PlotStage::Tilled { empty_nights: 0 },
+            },
+            tilled(),
+        ];
         let saved = capture_plots(after.iter());
-        assert_eq!(saved.len(), 1);
-        assert_eq!(saved[0].tile_x, 5);
-        assert_eq!(saved[0].tile_y, 7);
-        assert_eq!(saved[0].stage, SavedPlotStage::Tilled);
-        assert_eq!(restored_stage(&saved, 4, 7), PlotStage::Soil);
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved[0].tile_x, 4);
+        assert_eq!(
+            restored_stage(&saved, 4, 7),
+            PlotStage::Tilled { empty_nights: 0 }
+        );
+    }
+
+    #[test]
+    fn empty_nights_survive_a_save_and_reload() {
+        let live = [CropPlot {
+            tile_x: 5,
+            tile_y: 7,
+            stage: PlotStage::Tilled { empty_nights: 2 },
+        }];
+        let saved = capture_plots(live.iter());
+        assert_eq!(saved[0].stage, SavedPlotStage::Tilled { empty_nights: 2 });
+        let encoded = ron::ser::to_string(&saved).expect("serialize plots");
+        let loaded: Vec<SavedCropPlot> = ron::from_str(&encoded).expect("deserialize plots");
+        assert_eq!(
+            restored_stage(&loaded, 5, 7),
+            PlotStage::Tilled { empty_nights: 2 }
+        );
     }
 
     #[test]

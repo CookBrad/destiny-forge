@@ -8,7 +8,7 @@ pub enum SavedCropKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SavedPlotStage {
-    Tilled,
+    Tilled { empty_nights: u8 },
     Growing {
         crop: SavedCropKind,
         days: u8,

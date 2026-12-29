@@ -422,7 +422,7 @@ mod tests {
         assert_eq!(equipped_tool(&app), HomesteadTool::Seeds);
         let planted = apply_tool(
             HomesteadTool::Seeds,
-            PlotStage::Tilled,
+            PlotStage::Tilled { empty_nights: 0 },
             &mut app.world_mut().resource_mut::<Inventory>(),
         );
         let (stage, _result) = planted.expect("planted the last seed");

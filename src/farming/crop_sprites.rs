@@ -47,7 +47,7 @@ fn crop_set_for_stage(season: Season, stage: PlotStage) -> Option<String> {
 
 fn crop_pose(stage: PlotStage) -> Option<(CropKind, &'static str)> {
     match stage {
-        PlotStage::Soil | PlotStage::Tilled => None,
+        PlotStage::Soil | PlotStage::Tilled { .. } => None,
         PlotStage::Growing { crop, days, .. } => {
             Some((crop, growth_stage_name(days, crop.days_to_mature())))
         }
@@ -203,7 +203,7 @@ mod tests {
                 CropPlot {
                     tile_x: 6,
                     tile_y: 10,
-                    stage: PlotStage::Tilled,
+                    stage: PlotStage::Tilled { empty_nights: 0 },
                 },
             ))
             .id();
@@ -217,7 +217,7 @@ mod tests {
             app.world().entity(plant).get::<Visibility>().copied(),
             Some(Visibility::Hidden)
         );
-        assert!(crop_pose(PlotStage::Tilled).is_none());
+        assert!(crop_pose(PlotStage::Tilled { empty_nights: 0 }).is_none());
         assert!(crop_pose(PlotStage::Soil).is_none());
     }
 
@@ -245,7 +245,7 @@ mod tests {
     }
 
     fn growth_stages_by_day(crop: CropKind) -> Vec<&'static str> {
-        let mut stage = plant_plot(PlotStage::Tilled, crop).0;
+        let mut stage = plant_plot(PlotStage::Tilled { empty_nights: 0 }, crop).0;
         let mut names = Vec::new();
         while let PlotStage::Growing { days, .. } = stage {
             let before_water = growth_stage_name(days, crop.days_to_mature());
@@ -311,7 +311,7 @@ mod tests {
             .world_mut()
             .query_filtered::<Entity, With<CropSoilSprite>>()
             .single(app.world());
-        let mut stage = plant_plot(PlotStage::Tilled, crop).0;
+        let mut stage = plant_plot(PlotStage::Tilled { empty_nights: 0 }, crop).0;
         let mut painted = Vec::new();
         while matches!(stage, PlotStage::Growing { .. }) {
             let dry_path = paint_stage_and_read_path(&mut app, soil, plant, stage);

@@ -9,7 +9,7 @@ use super::sections::{HomesteadSave, MineSave};
 use super::settings::ProfileSettings;
 
 pub const PROFILE_COUNT: u8 = 3;
-pub const PROFILE_VERSION: u32 = 12;
+pub const PROFILE_VERSION: u32 = 13;
 pub const MAX_PROFILE_NAME_LEN: usize = 24;
 
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq, Default)]

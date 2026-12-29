@@ -82,7 +82,7 @@ fn advance_pulse(
 
 fn glow_pose(stage: PlotStage) -> Option<(CropKind, &'static str, bool)> {
     match stage {
-        PlotStage::Soil | PlotStage::Tilled => None,
+        PlotStage::Soil | PlotStage::Tilled { .. } => None,
         PlotStage::Growing { crop, days, .. } => {
             Some((crop, growth_stage_name(days, crop.days_to_mature()), false))
         }
@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn bare_soil_has_no_glow_pose() {
-        assert!(glow_pose(PlotStage::Tilled).is_none());
+        assert!(glow_pose(PlotStage::Tilled { empty_nights: 0 }).is_none());
     }
 
     #[test]
@@ -166,7 +166,7 @@ mod tests {
             app.world().entity(glow).get::<Visibility>().copied(),
             Some(Visibility::Visible)
         );
-        app.world_mut().get_mut::<CropPlot>(soil).unwrap().stage = PlotStage::Tilled;
+        app.world_mut().get_mut::<CropPlot>(soil).unwrap().stage = PlotStage::Tilled { empty_nights: 0 };
         app.update();
         assert_eq!(
             app.world().entity(glow).get::<Visibility>().copied(),
@@ -235,8 +235,8 @@ mod tests {
     fn the_glow_follows_overnight_growth_and_stays_put_when_watered() {
         for crop in [CropKind::Turnip, CropKind::Potato] {
             let mut app = glow_app(Season::Spring);
-            let (soil, _, glow) = spawn_plot(&mut app, plant_plot(PlotStage::Tilled, crop).0);
-            let mut stage = plant_plot(PlotStage::Tilled, crop).0;
+            let (soil, _, glow) = spawn_plot(&mut app, plant_plot(PlotStage::Tilled { empty_nights: 0 }, crop).0);
+            let mut stage = plant_plot(PlotStage::Tilled { empty_nights: 0 }, crop).0;
             let mut glowed = Vec::new();
             while let PlotStage::Growing { days, .. } = stage {
                 let dry_path = glow_path_for_stage(&mut app, soil, glow, stage);

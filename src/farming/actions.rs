@@ -3,7 +3,8 @@
 use crate::items::Inventory;
 
 use super::crops::{
-    harvest_plot, plant_plot, till_plot, water_plot, CropKind, FarmActionResult, PlotStage,
+    harvest_plot, plant_plot, revert_empty_tilled_plot, till_plot, water_plot, CropKind,
+    FarmActionResult, PlotStage,
 };
 use super::tools::{first_available_seed_crop, HomesteadTool};
 
@@ -17,6 +18,7 @@ pub fn apply_tool(
         HomesteadTool::WateringCan => ok_or_fail(water_plot(stage)),
         HomesteadTool::Seeds => plant_first_seed(stage, inventory),
         HomesteadTool::Hand => harvest_with_hand(stage, inventory),
+        HomesteadTool::Pickaxe | HomesteadTool::Axe => ok_or_fail(revert_empty_tilled_plot(stage)),
     }
 }
 
@@ -79,6 +81,9 @@ pub fn log_action(action: &FarmActionResult) {
         FarmActionResult::Harvested { crop, amount } => {
             bevy::log::info!("Harvested {amount}× {}.", crop.label());
         }
+        FarmActionResult::RevertedToSoil => {
+            bevy::log::info!("Turned tilled soil back into untilled soil.")
+        }
         FarmActionResult::Failed(msg) => bevy::log::info!("{msg}"),
     }
 }
@@ -100,7 +105,7 @@ mod tests {
     fn plant_uses_turnip_then_potato() {
         let mut inv = Inventory::with_starter_kit();
         let (stage, result) =
-            apply_tool(HomesteadTool::Seeds, PlotStage::Tilled, &mut inv).unwrap();
+            apply_tool(HomesteadTool::Seeds, PlotStage::Tilled { empty_nights: 0 }, &mut inv).unwrap();
         assert!(matches!(
             stage,
             PlotStage::Growing {
@@ -118,7 +123,7 @@ mod tests {
     fn hoe_tills_soil() {
         let mut inv = Inventory::with_starter_kit();
         let (stage, result) = apply_tool(HomesteadTool::Hoe, PlotStage::Soil, &mut inv).unwrap();
-        assert_eq!(stage, PlotStage::Tilled);
+        assert_eq!(stage, PlotStage::Tilled { empty_nights: 0 });
         assert_eq!(result, FarmActionResult::Tilled);
         assert_eq!(inv.count(MaterialId::Hoe), 1);
         assert_eq!(inv.count(MaterialId::WateringCan), 1);
@@ -127,13 +132,13 @@ mod tests {
     }
 
     #[test]
-    fn harvest_into_space_clears_to_soil() {
+    fn harvested_plot_stays_tilled_and_accepts_another_seed() {
         let mut inv = Inventory::default();
         let ready = PlotStage::Ready {
             crop: CropKind::Turnip,
         };
         let (stage, result) = apply_tool(HomesteadTool::Hand, ready, &mut inv).unwrap();
-        assert_eq!(stage, PlotStage::Soil);
+        assert_eq!(stage, PlotStage::Tilled { empty_nights: 0 });
         assert_eq!(
             result,
             FarmActionResult::Harvested {
@@ -142,6 +147,47 @@ mod tests {
             }
         );
         assert_eq!(inv.count(MaterialId::Turnip), 1);
+
+        assert_eq!(inv.try_add(MaterialId::PotatoSeed, 1), 0);
+        let (replanted, _) = apply_tool(HomesteadTool::Seeds, stage, &mut inv).unwrap();
+        assert_eq!(
+            replanted,
+            PlotStage::Growing {
+                crop: CropKind::Potato,
+                days: 0,
+                watered: false,
+            }
+        );
+        assert_eq!(inv.count(MaterialId::PotatoSeed), 0);
+    }
+
+    #[test]
+    fn a_pickaxe_or_an_axe_turns_an_empty_tilled_plot_back_into_soil() {
+        for tool in [HomesteadTool::Pickaxe, HomesteadTool::Axe] {
+            let mut inv = Inventory::default();
+            let (stage, result) =
+                apply_tool(tool, PlotStage::Tilled { empty_nights: 2 }, &mut inv).unwrap();
+            assert_eq!(stage, PlotStage::Soil);
+            assert_eq!(result, FarmActionResult::RevertedToSoil);
+        }
+    }
+
+    #[test]
+    fn a_pickaxe_or_an_axe_leaves_a_planted_plot_and_untilled_soil_unchanged() {
+        for tool in [HomesteadTool::Pickaxe, HomesteadTool::Axe] {
+            let mut inv = Inventory::default();
+            let growing = PlotStage::Growing {
+                crop: CropKind::Turnip,
+                days: 0,
+                watered: true,
+            };
+            assert!(apply_tool(tool, growing, &mut inv).is_err());
+            assert!(apply_tool(tool, PlotStage::Soil, &mut inv).is_err());
+            let ready = PlotStage::Ready {
+                crop: CropKind::Potato,
+            };
+            assert!(apply_tool(tool, ready, &mut inv).is_err());
+        }
     }
 
     #[test]

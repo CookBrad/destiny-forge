@@ -12,6 +12,8 @@ pub enum HomesteadTool {
     WateringCan,
     Seeds,
     Hand,
+    Pickaxe,
+    Axe,
 }
 
 impl HomesteadTool {
@@ -21,6 +23,8 @@ impl HomesteadTool {
             Self::WateringCan => "Watering Can",
             Self::Seeds => "Seeds",
             Self::Hand => "Hand",
+            Self::Pickaxe => "Pickaxe",
+            Self::Axe => "Axe",
         }
     }
 
@@ -30,6 +34,8 @@ impl HomesteadTool {
             Self::WateringCan => 3.0,
             Self::Seeds => 1.0,
             Self::Hand => 0.0,
+            Self::Pickaxe => 4.0,
+            Self::Axe => 4.0,
         }
     }
 }
