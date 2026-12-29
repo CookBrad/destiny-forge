@@ -1,9 +1,12 @@
 use bevy::prelude::*;
 
+use crate::graphics::painted_sprites::PaintedSprites;
 use crate::ui::eat_feedback::FoodEaten;
 
-use super::hero_run::{restore_existing_hero, HeroRunAnimation, HeroRunGlow};
-use super::movement::{OverworldPlayer, OverworldVelocity};
+use super::hero_run::{
+    paint_hero_idle, paint_hero_run_glow, restore_existing_hero, HeroRunAnimation,
+};
+use super::movement::{HeroRunGlowLayer, OverworldPlayer, OverworldVelocity};
 use super::sprites::OverworldArt;
 
 pub const EAT_CYCLE_FRAME_SECS: f32 = 0.18;
@@ -48,6 +51,7 @@ pub fn play_homestead_eat_cycle(
     real_time: Res<Time<Real>>,
     art: Res<OverworldArt>,
     mut commands: Commands,
+    painted: Option<Res<PaintedSprites>>,
     mut eaters: Query<
         (
             Entity,
@@ -57,20 +61,32 @@ pub fn play_homestead_eat_cycle(
         ),
         With<OverworldPlayer>,
     >,
-    mut glows: Query<&mut Visibility, With<HeroRunGlow>>,
+    mut glows: HeroRunGlowLayer,
 ) {
-    for (player, mut cycle, mut sprite, run) in &mut eaters {
+    for (player, mut cycle, mut sprite, mut run) in &mut eaters {
         cycle.elapsed_secs += real_time.delta_secs();
         sprite.rect = None;
         super::sprites::restore_exploration_player_size(&mut sprite);
-        if let Some(mut animation) = run {
-            restore_existing_hero(&mut sprite, &mut animation);
-            for mut visibility in &mut glows {
+        if let Some(animation) = run.as_deref_mut() {
+            restore_existing_hero(&mut sprite, animation);
+            for (_, mut visibility) in &mut glows {
                 *visibility = Visibility::Hidden;
             }
         }
         if cycle.is_finished() {
             sprite.image = art.player.frame_handle(false, 0);
+            if let (Some(animation), Some(painted)) = (run.as_deref_mut(), painted.as_deref()) {
+                paint_hero_idle(painted, animation, &mut sprite, 0.0);
+                for (mut glow_sprite, mut visibility) in &mut glows {
+                    paint_hero_run_glow(
+                        painted,
+                        &sprite,
+                        animation,
+                        &mut glow_sprite,
+                        &mut visibility,
+                    );
+                }
+            }
             commands.entity(player).remove::<HomesteadEatCycle>();
             continue;
         }

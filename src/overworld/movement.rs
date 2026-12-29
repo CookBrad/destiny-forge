@@ -6,7 +6,7 @@ use crate::input::{Action, ActionState};
 
 use super::eating::HomesteadEatCycle;
 use super::hero_run::{
-    paint_hero_run, paint_hero_run_glow, restore_existing_hero, HeroRunAnimation, HeroRunGlow,
+    paint_hero_idle, paint_hero_run, paint_hero_run_glow, HeroRunAnimation, HeroRunGlow,
 };
 use super::sprites::{OverworldArt, PLAYER_ANIM_FRAMES};
 
@@ -138,15 +138,16 @@ pub fn animate_overworld_player(
         if moving {
             paint_hero_run(&painted, &mut animation, &mut sprite, time.delta_secs());
         } else {
-            restore_existing_hero(&mut sprite, &mut animation);
-            sprite.image = art.player.frame_handle(false, 0);
+            paint_hero_idle(&painted, &mut animation, &mut sprite, time.delta_secs());
         }
         for (mut glow_sprite, mut visibility) in &mut glows {
-            if moving {
-                paint_hero_run_glow(&painted, &sprite, &mut glow_sprite, &mut visibility);
-            } else {
-                *visibility = Visibility::Hidden;
-            }
+            paint_hero_run_glow(
+                &painted,
+                &sprite,
+                &animation,
+                &mut glow_sprite,
+                &mut visibility,
+            );
         }
         return;
     }
