@@ -19,7 +19,6 @@ struct EnvironmentRegistryFile {
 pub(crate) struct EnvironmentSetRecord {
     pub(crate) set_id: String,
     pub(crate) frames: Vec<String>,
-    #[cfg(test)]
     pub(crate) glow: Option<String>,
     pub(crate) glow_frames: Option<Vec<String>>,
     pub(crate) cell: [u32; 2],
