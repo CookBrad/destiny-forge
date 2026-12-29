@@ -6,7 +6,8 @@ use crate::input::{Action, ActionState};
 
 use super::eating::HomesteadEatCycle;
 use super::hero_run::{
-    paint_hero_idle, paint_hero_run, paint_hero_run_glow, HeroRunAnimation, HeroRunGlow,
+    paint_hero_idle, paint_hero_run, paint_hero_run_glow, turn_hero_toward, HeroRunAnimation,
+    HeroRunGlow,
 };
 use super::sprites::{OverworldArt, PLAYER_ANIM_FRAMES};
 
@@ -136,6 +137,7 @@ pub fn animate_overworld_player(
     let moving = velocity.x.abs() + velocity.y.abs() >= 1.0;
     if let (Some(mut animation), Some(painted)) = (run, painted) {
         if moving {
+            turn_hero_toward(&mut animation, Vec2::new(velocity.x, velocity.y));
             paint_hero_run(&painted, &mut animation, &mut sprite, time.delta_secs());
         } else {
             paint_hero_idle(&painted, &mut animation, &mut sprite, time.delta_secs());

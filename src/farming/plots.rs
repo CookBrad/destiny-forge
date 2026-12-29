@@ -163,7 +163,7 @@ fn adjacent_tile(standing: (u32, u32), facing: Vec2) -> Option<(u32, u32)> {
     Some((tile_x, tile_y))
 }
 
-fn cardinal_facing_step(facing: Vec2) -> (i32, i32) {
+pub(crate) fn cardinal_facing_step(facing: Vec2) -> (i32, i32) {
     if facing.length_squared() < 0.01 {
         return (0, -1);
     }

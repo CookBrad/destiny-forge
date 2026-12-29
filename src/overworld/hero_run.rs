@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
+use crate::farming::cardinal_facing_step;
 use crate::graphics::painted_sprites::PaintedSprites;
 
 use super::sprites::PLAYER_SPRITE_HEIGHT;
@@ -17,6 +18,16 @@ const HERO_IDLE_PIN: Vec2 = Vec2::new(96.0, 220.0);
 pub(crate) struct HeroRunAnimation {
     elapsed_seconds: f32,
     idling: bool,
+    facing: HeroFacing,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum HeroFacing {
+    #[default]
+    Down,
+    Up,
+    Left,
+    Right,
 }
 
 #[derive(Component)]
@@ -29,6 +40,15 @@ pub(crate) fn hero_run_glow_bundle() -> impl Bundle {
         Visibility::Hidden,
         HeroRunGlow,
     )
+}
+
+pub(crate) fn turn_hero_toward(animation: &mut HeroRunAnimation, movement: Vec2) {
+    animation.facing = match cardinal_facing_step(movement) {
+        (1, 0) => HeroFacing::Right,
+        (-1, 0) => HeroFacing::Left,
+        (0, 1) => HeroFacing::Up,
+        _ => HeroFacing::Down,
+    };
 }
 
 pub(crate) fn paint_hero_run(
@@ -47,7 +67,9 @@ pub(crate) fn paint_hero_run(
         HERO_RUN_FRAME_COUNT,
         delta_seconds,
     );
-    paint_hero_run_layer(painted, sprite, "hero_run", frame, HERO_RUN_PIN);
+    let (set_id, _, pin) = hero_clip(animation);
+    paint_hero_run_layer(painted, sprite, set_id, frame, pin);
+    sprite.flip_x = animation.facing == HeroFacing::Left;
 }
 
 fn next_hero_frame(
@@ -60,6 +82,21 @@ fn next_hero_frame(
     animation.elapsed_seconds =
         (animation.elapsed_seconds + delta_seconds.max(0.0)) % (frame_seconds * frame_count as f32);
     frame
+}
+
+fn hero_clip(animation: &HeroRunAnimation) -> (&'static str, &'static str, Vec2) {
+    match (animation.idling, animation.facing) {
+        (false, HeroFacing::Down) => ("hero_walk_down", "hero_walk_down_glow", HERO_IDLE_PIN),
+        (false, HeroFacing::Up) => ("hero_walk_up", "hero_walk_up_glow", HERO_IDLE_PIN),
+        (false, HeroFacing::Left | HeroFacing::Right) => {
+            ("hero_run", "hero_run_glow", HERO_RUN_PIN)
+        }
+        (true, HeroFacing::Down) => ("hero_idle_front", "hero_idle_front_glow", HERO_IDLE_PIN),
+        (true, HeroFacing::Up) => ("hero_idle_back", "hero_idle_back_glow", HERO_IDLE_PIN),
+        (true, HeroFacing::Left | HeroFacing::Right) => {
+            ("hero_idle", "hero_idle_glow", HERO_IDLE_PIN)
+        }
+    }
 }
 
 fn paint_hero_run_layer(
@@ -102,7 +139,9 @@ pub(crate) fn paint_hero_idle(
         HERO_IDLE_FRAME_COUNT,
         delta_seconds,
     );
-    paint_hero_run_layer(painted, sprite, "hero_idle", frame, HERO_IDLE_PIN);
+    let (set_id, _, pin) = hero_clip(animation);
+    paint_hero_run_layer(painted, sprite, set_id, frame, pin);
+    sprite.flip_x = animation.facing == HeroFacing::Left;
 }
 
 pub(crate) fn paint_hero_run_glow(
@@ -116,11 +155,8 @@ pub(crate) fn paint_hero_run_glow(
         .rect
         .map(|rect| (rect.min.x / HERO_RUN_CELL.x) as usize)
         .unwrap_or(0);
-    if animation.idling {
-        paint_hero_run_layer(painted, glow, "hero_idle_glow", frame, HERO_IDLE_PIN);
-    } else {
-        paint_hero_run_layer(painted, glow, "hero_run_glow", frame, HERO_RUN_PIN);
-    }
+    let (_, set_id, pin) = hero_clip(animation);
+    paint_hero_run_layer(painted, glow, set_id, frame, pin);
     glow.flip_x = hero.flip_x;
     *visibility = Visibility::Visible;
 }
@@ -285,7 +321,7 @@ mod tests {
         app.update();
         for (key, flipped) in [
             (KeyCode::KeyA, true),
-            (KeyCode::KeyW, true),
+            (KeyCode::KeyW, false),
             (KeyCode::KeyD, false),
             (KeyCode::KeyA, true),
         ] {
@@ -364,6 +400,9 @@ mod tests {
         let mut app = hero_app();
         let (player, glow) = spawn_hero(&mut app);
         app.update();
+        press(&mut app, KeyCode::KeyD);
+        app.update();
+        press(&mut app, KeyCode::KeyE);
         let mut frames = Vec::new();
         app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
             0.18,
@@ -425,5 +464,211 @@ mod tests {
         press(&mut app, KeyCode::KeyE);
         app.update();
         assert_idle(&app, player, glow);
+    }
+
+    #[test]
+    fn the_walking_hero_shows_its_front_or_back_with_matching_glow() {
+        for (key, clip) in [
+            (KeyCode::KeyS, "hero_walk_down"),
+            (KeyCode::KeyW, "hero_walk_up"),
+        ] {
+            let mut app = hero_app();
+            let (player, glow) = spawn_hero(&mut app);
+            app.update();
+            press(&mut app, key);
+            let mut frames = Vec::new();
+            for _ in 0..9 {
+                app.update();
+                frames.push(assert_facing_clip(&app, (player, glow), clip, false));
+            }
+            assert_eq!(frames, vec![0, 1, 2, 3, 4, 5, 6, 7, 0]);
+        }
+    }
+
+    fn assert_facing_clip(
+        app: &App,
+        (player, glow): (Entity, Entity),
+        clip: &str,
+        flipped: bool,
+    ) -> usize {
+        let body = app.world().get::<Sprite>(player).unwrap();
+        let layer = app.world().get::<Sprite>(glow).unwrap();
+        assert_eq!(path(app, body), format!("player/hero/{clip}.png"));
+        assert_eq!(path(app, layer), format!("player/hero/{clip}_glow.png"));
+        assert_eq!(body.rect, layer.rect);
+        let pin_y = if clip == "hero_run" { 214.0 } else { 220.0 };
+        let pin = Vec2::new(0.0, 0.5 - pin_y / 224.0);
+        for sprite in [body, layer] {
+            assert_eq!(sprite.flip_x, flipped);
+            assert!(!sprite.flip_y);
+            let size = sprite.custom_size.unwrap();
+            assert_eq!(size, Vec2::new(48.0, 56.0));
+            let feet = (pin - sprite.anchor.as_vec()) * size;
+            assert!((feet - Vec2::new(0.0, -14.0)).length() < 0.001);
+        }
+        assert_eq!(
+            app.world().get::<Visibility>(glow),
+            Some(&Visibility::Visible)
+        );
+        (body.rect.unwrap().min.x / 192.0) as usize
+    }
+
+    #[test]
+    fn the_hero_runs_sideways_when_moving_left_or_right() {
+        let mut app = hero_app();
+        let (player, glow) = spawn_hero(&mut app);
+        app.update();
+        for (key, flipped) in [(KeyCode::KeyA, true), (KeyCode::KeyD, false)] {
+            press(&mut app, key);
+            app.update();
+            assert_facing_clip(&app, (player, glow), "hero_run", flipped);
+        }
+    }
+
+    #[test]
+    fn the_hero_never_flips_vertically_after_facing_left() {
+        for (vertical, walking, idle) in [
+            (KeyCode::KeyS, "hero_walk_down", "hero_idle_front"),
+            (KeyCode::KeyW, "hero_walk_up", "hero_idle_back"),
+        ] {
+            let mut app = hero_app();
+            let (player, glow) = spawn_hero(&mut app);
+            app.update();
+            press(&mut app, KeyCode::KeyA);
+            app.update();
+            assert_facing_clip(&app, (player, glow), "hero_run", true);
+
+            for (key, clip) in [
+                (vertical, walking),
+                (vertical, walking),
+                (KeyCode::KeyE, idle),
+            ] {
+                press(&mut app, key);
+                app.world_mut().get_mut::<Sprite>(player).unwrap().flip_x = true;
+                app.update();
+                assert_facing_clip(&app, (player, glow), clip, false);
+            }
+
+            press(&mut app, KeyCode::KeyA);
+            app.update();
+            assert_facing_clip(&app, (player, glow), "hero_run", true);
+        }
+    }
+
+    #[test]
+    fn the_stopped_hero_loops_the_idle_for_its_last_facing() {
+        let mut app = hero_app();
+        let (player, glow) = spawn_hero(&mut app);
+        app.update();
+        assert_facing_clip(&app, (player, glow), "hero_idle_front", false);
+
+        for (key, idle, flipped) in [
+            (KeyCode::KeyW, "hero_idle_back", false),
+            (KeyCode::KeyS, "hero_idle_front", false),
+            (KeyCode::KeyA, "hero_idle", true),
+            (KeyCode::KeyD, "hero_idle", false),
+        ] {
+            press(&mut app, key);
+            app.update();
+            press_together(&mut app, &[]);
+            let mut frames = Vec::new();
+            for _ in 0..7 {
+                app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+                    0.18,
+                )));
+                app.update();
+                frames.push(assert_facing_clip(&app, (player, glow), idle, flipped));
+            }
+            assert_eq!(frames, vec![0, 1, 2, 3, 4, 5, 0]);
+        }
+    }
+
+    fn press_together(app: &mut App, keys: &[KeyCode]) {
+        app.insert_resource(action_state_after_pressing(keys, &[]));
+    }
+
+    #[test]
+    fn diagonal_movement_prefers_horizontal_facing_like_tile_targeting() {
+        let mut app = hero_app();
+        let (player, glow) = spawn_hero(&mut app);
+        app.update();
+        for (keys, flipped) in [
+            (vec![KeyCode::KeyS, KeyCode::KeyA], true),
+            (vec![KeyCode::KeyW, KeyCode::KeyD], false),
+            (vec![KeyCode::KeyW, KeyCode::KeyA], true),
+            (vec![KeyCode::KeyS, KeyCode::KeyD], false),
+        ] {
+            press_together(&mut app, &keys);
+            app.update();
+            assert_facing_clip(&app, (player, glow), "hero_run", flipped);
+            press_together(&mut app, &[]);
+            app.update();
+            assert_facing_clip(&app, (player, glow), "hero_idle", flipped);
+        }
+
+        for (velocity, walking, flipped) in [
+            (Vec2::new(10.0, 50.0), "hero_walk_up", false),
+            (Vec2::new(-10.0, -50.0), "hero_walk_down", false),
+            (Vec2::new(-50.0, 10.0), "hero_run", true),
+        ] {
+            animate_with_velocity(&mut app, player, velocity);
+            assert_facing_clip(&app, (player, glow), walking, flipped);
+        }
+    }
+
+    fn animate_with_velocity(app: &mut App, player: Entity, velocity: Vec2) {
+        use bevy::ecs::system::RunSystemOnce;
+
+        let mut stored = app
+            .world_mut()
+            .get_mut::<OverworldVelocity>(player)
+            .unwrap();
+        stored.x = velocity.x;
+        stored.y = velocity.y;
+        app.world_mut()
+            .run_system_once(animate_overworld_player)
+            .unwrap();
+    }
+
+    #[test]
+    fn opposing_vertical_keys_leave_the_new_hero_facing_down() {
+        let mut app = hero_app();
+        let (player, glow) = spawn_hero(&mut app);
+        press_together(&mut app, &[KeyCode::KeyW, KeyCode::KeyS]);
+        app.update();
+        app.update();
+        assert_facing_clip(&app, (player, glow), "hero_idle_front", false);
+    }
+
+    #[test]
+    fn finishing_a_meal_restores_the_idle_for_each_facing() {
+        use bevy::ecs::system::RunSystemOnce;
+
+        for (key, idle, flipped) in [
+            (KeyCode::KeyS, "hero_idle_front", false),
+            (KeyCode::KeyW, "hero_idle_back", false),
+            (KeyCode::KeyA, "hero_idle", true),
+            (KeyCode::KeyD, "hero_idle", false),
+        ] {
+            let mut app = hero_app();
+            let (player, glow) = spawn_hero(&mut app);
+            app.update();
+            press(&mut app, key);
+            app.update();
+            app.world_mut()
+                .entity_mut(player)
+                .insert(HomesteadEatCycle {
+                    elapsed_secs: HomesteadEatCycle::duration_secs(),
+                });
+            app.world_mut()
+                .run_system_once(play_homestead_eat_cycle)
+                .unwrap();
+            app.world_mut().flush();
+            assert_eq!(assert_facing_clip(&app, (player, glow), idle, flipped), 0);
+
+            press_together(&mut app, &[]);
+            app.update();
+            assert_facing_clip(&app, (player, glow), idle, flipped);
+        }
     }
 }
