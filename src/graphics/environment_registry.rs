@@ -20,6 +20,7 @@ pub(crate) struct EnvironmentSetRecord {
     pub(crate) set_id: String,
     pub(crate) frames: Vec<String>,
     pub(crate) glow: Option<String>,
+    pub(crate) glow_frames: Option<Vec<String>>,
     pub(crate) cell: [u32; 2],
     pub(crate) source_scale: f32,
     pub(crate) filter: Option<EnvironmentFilter>,
