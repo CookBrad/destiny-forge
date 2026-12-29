@@ -858,5 +858,53 @@
             cell: (192, 224),
             frames: ["player/hero/hero_run_glow.png"],
         ),
+        (
+            set_id: "hero_walk_down",
+            source_scale: 0.25,
+            cell: (192, 224),
+            frames: ["player/hero/hero_walk_down.png"],
+        ),
+        (
+            set_id: "hero_walk_down_glow",
+            source_scale: 0.25,
+            cell: (192, 224),
+            frames: ["player/hero/hero_walk_down_glow.png"],
+        ),
+        (
+            set_id: "hero_walk_up",
+            source_scale: 0.25,
+            cell: (192, 224),
+            frames: ["player/hero/hero_walk_up.png"],
+        ),
+        (
+            set_id: "hero_walk_up_glow",
+            source_scale: 0.25,
+            cell: (192, 224),
+            frames: ["player/hero/hero_walk_up_glow.png"],
+        ),
+        (
+            set_id: "hero_idle_front",
+            source_scale: 0.25,
+            cell: (192, 224),
+            frames: ["player/hero/hero_idle_front.png"],
+        ),
+        (
+            set_id: "hero_idle_front_glow",
+            source_scale: 0.25,
+            cell: (192, 224),
+            frames: ["player/hero/hero_idle_front_glow.png"],
+        ),
+        (
+            set_id: "hero_idle_back",
+            source_scale: 0.25,
+            cell: (192, 224),
+            frames: ["player/hero/hero_idle_back.png"],
+        ),
+        (
+            set_id: "hero_idle_back_glow",
+            source_scale: 0.25,
+            cell: (192, 224),
+            frames: ["player/hero/hero_idle_back_glow.png"],
+        ),
     ],
 )
