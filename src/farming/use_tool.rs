@@ -73,6 +73,7 @@ pub fn use_homestead_tool(
     windows: Query<&Window, With<PrimaryWindow>>,
     screen_edge: Res<crate::farming::action_bar_position::ActionBarScreenEdge>,
     tool_use: HomesteadToolUse,
+    action_bar: Option<Res<super::ActionBar>>,
 ) {
     let HomesteadToolUse {
         mut energy,
@@ -85,6 +86,11 @@ pub fn use_homestead_tool(
         return;
     }
     if !actions.just_pressed(Action::UseTool) {
+        return;
+    }
+    if action_bar.is_some_and(|bar| {
+        super::action_bar_eat::selected_action_bar_food(*bar, &inventory).is_some()
+    }) {
         return;
     }
     if super::action_bar_drag::action_bar_slot_under_cursor(&windows, *screen_edge).is_some() {
