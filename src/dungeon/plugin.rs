@@ -56,6 +56,7 @@ impl Plugin for DungeonPlugin {
             .add_systems(
                 Update,
                 (
+                    super::backdrop_panels::pad_wall_panel_edges,
                     super::parallax::scroll_parallax_layers,
                     detect_player_death
                         .run_if(in_state(GameState::Dungeon))
