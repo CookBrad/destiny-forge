@@ -37,6 +37,7 @@ impl Plugin for DungeonPlugin {
                 OnEnter(GameState::Dungeon),
                 (
                     setup_dungeon,
+                    super::backdrop_panels::spawn_wall_panels,
                     init_dungeon_camera,
                     |mut next_play: ResMut<NextState<DungeonPlayState>>| {
                         next_play.set(DungeonPlayState::Running);
@@ -48,6 +49,7 @@ impl Plugin for DungeonPlugin {
                 OnExit(GameState::Dungeon),
                 (
                     cleanup_dungeon.after(DungeonUiTeardown),
+                    super::backdrop_panels::remove_wall_panels,
                     expire_food_buff_after_hunt,
                 ),
             )
@@ -74,9 +76,14 @@ impl Plugin for DungeonPlugin {
             )
             .add_systems(
                 Update,
-                retry_dungeon
-                    .run_if(in_state(GameState::Dungeon))
-                    .run_if(in_state(DungeonPlayState::Dead)),
+                (
+                    retry_dungeon
+                        .run_if(in_state(GameState::Dungeon))
+                        .run_if(in_state(DungeonPlayState::Dead)),
+                    super::backdrop_panels::respawn_wall_panels_after_retry
+                        .run_if(in_state(GameState::Dungeon))
+                        .after(retry_dungeon),
+                ),
             )
             .add_systems(
                 Update,

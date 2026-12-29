@@ -43,6 +43,11 @@ impl EnvironmentRegistry {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn environment_registry_from_text(text: &str) -> EnvironmentRegistry {
+    parse_environment_registry(text).unwrap()
+}
+
 fn parse_environment_registry(text: &str) -> Result<EnvironmentRegistry, ron::Error> {
     let file = ron::Options::default()
         .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
