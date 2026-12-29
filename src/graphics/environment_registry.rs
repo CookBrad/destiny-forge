@@ -19,6 +19,7 @@ struct EnvironmentRegistryFile {
 pub(crate) struct EnvironmentSetRecord {
     pub(crate) set_id: String,
     pub(crate) frames: Vec<String>,
+    #[cfg(test)]
     pub(crate) glow: Option<String>,
     pub(crate) glow_frames: Option<Vec<String>>,
     pub(crate) cell: [u32; 2],
@@ -61,6 +62,7 @@ impl EnvironmentSetRecord {
         UVec2::from(self.cell).as_vec2() * self.source_scale
     }
 
+    #[cfg(test)]
     pub(crate) fn source_pixels_per_world_unit(&self) -> f32 {
         1.0 / self.source_scale
     }

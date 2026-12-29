@@ -45,6 +45,7 @@ pub struct GearCatalog {
 }
 
 impl GearCatalog {
+    #[cfg(test)]
     pub fn load() -> Self {
         gear_catalog().clone()
     }
