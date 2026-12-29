@@ -391,8 +391,8 @@ mod tests {
     }
 
     #[test]
-    fn facing_each_cardinal_direction_targets_the_plot_adjacent_to_the_hero_feet() {
-        let feet = tile_center(6, 6);
+    fn facing_each_cardinal_direction_targets_the_plot_adjacent_to_the_player_position() {
+        let player_position = tile_center(6, 6);
         let cases = [
             (Vec2::X, (7, 6)),
             (Vec2::NEG_X, (5, 6)),
@@ -400,8 +400,8 @@ mod tests {
             (Vec2::NEG_Y, (6, 5)),
         ];
         for (facing, expected) in cases {
-            let tilled = tilled_plot_after_hoe_at_feet(
-                feet,
+            let tilled = tilled_plot_after_hoe_at_player_position(
+                player_position,
                 facing,
                 &[(6, 6), (7, 6), (5, 6), (6, 7), (6, 5)],
             );
@@ -410,7 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn feet_near_every_tile_edge_target_the_exact_adjacent_plot() {
+    fn player_position_near_every_tile_edge_targets_the_exact_adjacent_plot() {
         let edges = [
             Vec2::new(6.0 * TILE + 1.0, 6.0 * TILE + 1.0),
             Vec2::new(6.0 * TILE + 31.0, 6.0 * TILE + 1.0),
@@ -427,21 +427,21 @@ mod tests {
             (5, 7),
             (6, 8),
         ];
-        for feet in edges {
+        for player_position in edges {
             assert_eq!(
-                tilled_plot_after_hoe_at_feet(feet, Vec2::X, &plots),
+                tilled_plot_after_hoe_at_player_position(player_position, Vec2::X, &plots),
                 vec![(7, 6)]
             );
             assert_eq!(
-                tilled_plot_after_hoe_at_feet(feet, Vec2::NEG_X, &plots),
+                tilled_plot_after_hoe_at_player_position(player_position, Vec2::NEG_X, &plots),
                 vec![(5, 6)]
             );
             assert_eq!(
-                tilled_plot_after_hoe_at_feet(feet, Vec2::Y, &plots),
+                tilled_plot_after_hoe_at_player_position(player_position, Vec2::Y, &plots),
                 vec![(6, 7)]
             );
             assert_eq!(
-                tilled_plot_after_hoe_at_feet(feet, Vec2::NEG_Y, &plots),
+                tilled_plot_after_hoe_at_player_position(player_position, Vec2::NEG_Y, &plots),
                 vec![(6, 5)]
             );
         }
@@ -449,20 +449,56 @@ mod tests {
 
     #[test]
     fn standing_outside_the_field_facing_away_does_not_till_a_plot_behind_the_hero() {
-        let tilled = tilled_plot_after_hoe_at_feet(tile_center(3, 6), Vec2::NEG_X, &[(4, 6)]);
+        let tilled =
+            tilled_plot_after_hoe_at_player_position(tile_center(3, 6), Vec2::NEG_X, &[(4, 6)]);
         assert!(tilled.is_empty());
     }
 
     #[test]
     fn facing_past_tile_zero_falls_back_to_standing_plot_without_underflow() {
-        let tilled_left = tilled_plot_after_hoe_at_feet(tile_center(0, 0), Vec2::NEG_X, &[(0, 0)]);
-        let tilled_down = tilled_plot_after_hoe_at_feet(tile_center(0, 0), Vec2::NEG_Y, &[(0, 0)]);
+        let tilled_left =
+            tilled_plot_after_hoe_at_player_position(tile_center(0, 0), Vec2::NEG_X, &[(0, 0)]);
+        let tilled_down =
+            tilled_plot_after_hoe_at_player_position(tile_center(0, 0), Vec2::NEG_Y, &[(0, 0)]);
         assert_eq!(tilled_left, vec![(0, 0)]);
         assert_eq!(tilled_down, vec![(0, 0)]);
     }
 
-    fn tilled_plot_after_hoe_at_feet(
-        feet: Vec2,
+    #[test]
+    fn feet_just_inside_the_lower_row_target_beside_the_body_or_directly_below_the_feet() {
+        let plots = [
+            (6, 7),
+            (6, 6),
+            (7, 6),
+            (5, 6),
+            (6, 5),
+            (7, 5),
+            (5, 5),
+            (6, 4),
+        ];
+        for feet_offset in [19.0, 26.0, 31.0] {
+            let feet = Vec2::new(6.0 * TILE + 16.0, 5.0 * TILE + feet_offset);
+            let player_position = feet + Vec2::new(0.0, PLAYER_SPRITE_HEIGHT * 0.5);
+            let body_row = super::super::plots::tile_coords_from_world(player_position).1;
+            let just_below_feet =
+                super::super::plots::tile_coords_from_world(feet - Vec2::new(0.0, 1.0));
+
+            let right = tilled_plot_after_hoe_at_player_position(player_position, Vec2::X, &plots);
+            let left =
+                tilled_plot_after_hoe_at_player_position(player_position, Vec2::NEG_X, &plots);
+            let down =
+                tilled_plot_after_hoe_at_player_position(player_position, Vec2::NEG_Y, &plots);
+
+            assert_eq!(body_row, 6);
+            assert_eq!(right, vec![(7, body_row)]);
+            assert_eq!(left, vec![(5, body_row)]);
+            assert_eq!(just_below_feet, (6, 5));
+            assert_eq!(down, vec![just_below_feet]);
+        }
+    }
+
+    fn tilled_plot_after_hoe_at_player_position(
+        player_position: Vec2,
         facing: Vec2,
         plot_coords: &[(u32, u32)],
     ) -> Vec<(u32, u32)> {
@@ -476,12 +512,11 @@ mod tests {
         for entity in existing {
             app.world_mut().despawn(entity);
         }
-        let player_center = Vec2::new(feet.x, feet.y + PLAYER_SPRITE_HEIGHT * 0.5);
         let (mut transform, mut player_facing) = app
             .world_mut()
             .query_filtered::<(&mut Transform, &mut PlayerFacing), With<OverworldPlayer>>()
             .single_mut(app.world_mut());
-        transform.translation = player_center.extend(0.0);
+        transform.translation = player_position.extend(0.0);
         player_facing.dir = facing;
         for &(tile_x, tile_y) in plot_coords {
             app.world_mut().spawn(CropPlot {

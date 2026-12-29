@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use crate::graphics::{world_transform, TILE};
 use crate::overworld::layout::{tile_center, OverworldEntity};
-use crate::overworld::sprites::{OverworldArt, PLAYER_SPRITE_HEIGHT};
+use crate::overworld::sprites::OverworldArt;
 
 use crate::core::{SavedCropPlot, Season};
 use crate::graphics::painted_sprites::PaintedSprites;
@@ -134,8 +134,7 @@ pub fn target_plot_for_player<'a>(
     facing: Vec2,
     plots: impl IntoIterator<Item = &'a CropPlot>,
 ) -> Option<(u32, u32)> {
-    let feet = player_feet_position(player_position);
-    let standing = tile_coords_from_world(feet);
+    let standing = tile_coords_from_world(player_position);
     let faced = adjacent_tile(standing, facing);
     let mut best_facing = None;
     let mut best_standing = None;
@@ -149,13 +148,6 @@ pub fn target_plot_for_player<'a>(
         }
     }
     best_facing.or(best_standing)
-}
-
-pub fn player_feet_position(player_position: Vec2) -> Vec2 {
-    Vec2::new(
-        player_position.x,
-        player_position.y - PLAYER_SPRITE_HEIGHT * 0.5,
-    )
 }
 
 pub fn tile_coords_from_world(position: Vec2) -> (u32, u32) {
