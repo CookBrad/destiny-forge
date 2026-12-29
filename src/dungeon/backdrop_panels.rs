@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureFormat};
 
 use crate::graphics::environment_registry::{
     EnvironmentImages, EnvironmentRegistry, EnvironmentSetRecord,
@@ -10,6 +11,7 @@ use super::setup::DungeonEntity;
 use super::sprites::DungeonArt;
 
 const WALL_SET_ID: &str = "dungeon_floor1_wall";
+const PANEL_EDGE_PADDING_PX: u32 = 16;
 const WALL_BOTTOM_Y: f32 = 0.0;
 const Z_WALL_PANEL: f32 = 0.0;
 const Z_WALL_PANEL_BELOW: f32 = -0.01;
@@ -17,6 +19,7 @@ const Z_WALL_PANEL_BELOW: f32 = -0.01;
 #[derive(Resource)]
 pub(crate) struct WallPanels {
     panels: Vec<WallPanel>,
+    padded: bool,
 }
 
 struct WallPanel {
@@ -95,7 +98,10 @@ pub(crate) fn spawn_wall_panels(
         layout.floor.width_pixels(),
         camera_x,
     );
-    commands.insert_resource(WallPanels { panels });
+    commands.insert_resource(WallPanels {
+        panels,
+        padded: false,
+    });
 }
 
 fn camera_x_or_view_center(camera: &Query<&Transform, With<Camera2d>>, floor_width: f32) -> f32 {
@@ -141,6 +147,129 @@ fn spawn_panel_grid(
     }
 }
 
+pub(crate) fn pad_wall_panel_edges(
+    panels: Option<ResMut<WallPanels>>,
+    mut images: ResMut<Assets<Image>>,
+    mut sprites: Query<(&WallPanelSprite, &mut Sprite)>,
+) {
+    let Some(mut panels) = panels else {
+        return;
+    };
+    if panels.padded
+        || !panels
+            .panels
+            .iter()
+            .all(|panel| images.contains(&panel.source))
+    {
+        return;
+    }
+    let sources: Option<Vec<Image>> = panels
+        .panels
+        .iter()
+        .map(|panel| images.get(&panel.source).cloned())
+        .collect();
+    let Some(sources) = sources else {
+        return;
+    };
+    let count = sources.len();
+    for index in 0..count {
+        let padded = padded_panel_image(
+            &sources[index],
+            &sources[(index + count - 1) % count],
+            &sources[(index + 1) % count],
+            PANEL_EDGE_PADDING_PX,
+        );
+        let rect = padded_panel_rect(&sources[index], PANEL_EDGE_PADDING_PX);
+        let handle = images.add(padded);
+        for (sprite_panel, mut sprite) in &mut sprites {
+            if sprite_panel.panel == index {
+                sprite.image = handle.clone();
+                sprite.rect = Some(rect);
+            }
+        }
+    }
+    panels.padded = true;
+}
+
+fn padded_panel_rect(source: &Image, padding: u32) -> Rect {
+    let size = source.size();
+    Rect::new(
+        padding as f32,
+        padding as f32,
+        (padding + size.x) as f32,
+        (padding + size.y) as f32,
+    )
+}
+
+fn padded_panel_image(source: &Image, left: &Image, right: &Image, padding: u32) -> Image {
+    let size = source.size();
+    let width = size.x + padding * 2;
+    let height = size.y + padding * 2;
+    let mut data = vec![0; (width * height * 4) as usize];
+    for y in 0..height {
+        for x in 0..width {
+            let pixel = padded_pixel(source, left, right, x, y, padding);
+            let offset = ((y * width + x) * 4) as usize;
+            data[offset..offset + 4].copy_from_slice(&pixel);
+        }
+    }
+    let mut image = Image::new(
+        Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        bevy::render::render_resource::TextureDimension::D2,
+        data,
+        source.texture_descriptor.format,
+        source.asset_usage,
+    );
+    crate::graphics::painted_sprites::add_mip_chain(&mut image);
+    image
+}
+
+fn padded_pixel(
+    source: &Image,
+    left: &Image,
+    right: &Image,
+    x: u32,
+    y: u32,
+    padding: u32,
+) -> [u8; 4] {
+    let size = source.size();
+    let source_y = wrapped_index(y as i64 - padding as i64, size.y);
+    let inner_x = x as i64 - padding as i64;
+    if inner_x < 0 {
+        return pixel_at(
+            left,
+            wrapped_index(inner_x + left.size().x as i64, left.size().x),
+            source_y,
+        );
+    }
+    if inner_x >= size.x as i64 {
+        return pixel_at(right, (inner_x - size.x as i64) as u32, source_y);
+    }
+    pixel_at(source, inner_x as u32, source_y)
+}
+
+fn wrapped_index(value: i64, length: u32) -> u32 {
+    value.rem_euclid(length as i64) as u32
+}
+
+fn pixel_at(image: &Image, x: u32, y: u32) -> [u8; 4] {
+    let width = image.size().x;
+    let offset = ((y * width + x) * 4) as usize;
+    let mut pixel = [0; 4];
+    if image.texture_descriptor.format == TextureFormat::Rgba8Unorm
+        || image.texture_descriptor.format == TextureFormat::Rgba8UnormSrgb
+    {
+        if let Some(bytes) = image.data.get(offset..offset + 4) {
+            pixel.copy_from_slice(bytes);
+        }
+    }
+    pixel
+}
+
 pub(crate) fn remove_wall_panels(mut commands: Commands) {
     commands.remove_resource::<WallPanels>();
 }
@@ -160,7 +289,7 @@ mod tests {
             .insert_resource(environment_registry_from_text(registry_text))
             .init_resource::<EnvironmentImages>()
             .add_systems(Startup, (load_art, spawn_old_wall_tile).chain())
-            .add_systems(Update, spawn_wall_panels);
+            .add_systems(Startup, spawn_wall_panels.after(spawn_old_wall_tile));
         app.insert_resource(DungeonLayout {
             seed: 1,
             floor: crate::dungeon::floor1::floor_one(),
@@ -278,9 +407,106 @@ mod tests {
         assert!(app.world().get_resource::<WallPanels>().is_some());
         let mut exit = App::new();
         exit.add_plugins(MinimalPlugins)
-            .insert_resource(WallPanels { panels: Vec::new() })
+            .insert_resource(WallPanels {
+                panels: Vec::new(),
+                padded: false,
+            })
             .add_systems(Update, remove_wall_panels);
         exit.update();
         assert!(exit.world().get_resource::<WallPanels>().is_none());
+    }
+
+    fn striped_image(left: [u8; 4], right: [u8; 4]) -> Image {
+        let mut data = Vec::new();
+        for _ in 0..4 {
+            data.extend_from_slice(&left);
+            data.extend_from_slice(&right);
+        }
+        Image::new(
+            Extent3d {
+                width: 2,
+                height: 4,
+                depth_or_array_layers: 1,
+            },
+            bevy::render::render_resource::TextureDimension::D2,
+            data,
+            TextureFormat::Rgba8UnormSrgb,
+            bevy::asset::RenderAssetUsages::default(),
+        )
+    }
+
+    fn padded_pixel_of(image: &Image, x: u32, y: u32) -> [u8; 4] {
+        pixel_at(image, x, y)
+    }
+
+    #[test]
+    fn panel_padding_copies_the_neighbouring_panel_edges_and_wraps_vertically() {
+        let source = striped_image([10, 0, 0, 255], [20, 0, 0, 255]);
+        let left = striped_image([30, 0, 0, 255], [40, 0, 0, 255]);
+        let right = striped_image([50, 0, 0, 255], [60, 0, 0, 255]);
+        let padded = padded_panel_image(&source, &left, &right, 1);
+        assert_eq!(padded.size(), UVec2::new(4, 6));
+        assert_eq!(padded_pixel_of(&padded, 0, 1), [40, 0, 0, 255]);
+        assert_eq!(padded_pixel_of(&padded, 1, 1), [10, 0, 0, 255]);
+        assert_eq!(padded_pixel_of(&padded, 2, 1), [20, 0, 0, 255]);
+        assert_eq!(padded_pixel_of(&padded, 3, 1), [50, 0, 0, 255]);
+        assert_eq!(padded_pixel_of(&padded, 1, 0), [10, 0, 0, 255]);
+        assert_eq!(padded_panel_rect(&source, 1), Rect::new(1.0, 1.0, 3.0, 5.0));
+        assert!(padded.texture_descriptor.mip_level_count > 1);
+    }
+
+    #[test]
+    fn loaded_wall_panels_are_swapped_for_padded_copies_once() {
+        let mut app = dungeon_app(WALL_SET);
+        app.add_systems(Update, pad_wall_panel_edges);
+        let sources: Vec<Handle<Image>> = app
+            .world()
+            .resource::<WallPanels>()
+            .panels
+            .iter()
+            .map(|panel| panel.source.clone())
+            .collect();
+        app.update();
+        let before = panel_images(&mut app);
+        assert!(before.iter().all(|image| sources.contains(image)));
+        for source in &sources {
+            let image = striped_image([10, 0, 0, 255], [20, 0, 0, 255]);
+            app.world_mut()
+                .resource_mut::<Assets<Image>>()
+                .insert(source, image);
+        }
+        app.update();
+        let after = panel_images(&mut app);
+        assert!(after.iter().all(|image| !sources.contains(image)));
+        let rects: Vec<Option<Rect>> = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<WallPanelSprite>>()
+            .iter(app.world())
+            .map(|sprite| sprite.rect)
+            .collect();
+        assert!(rects
+            .iter()
+            .all(|rect| *rect == Some(Rect::new(16.0, 16.0, 18.0, 20.0))));
+        app.update();
+        assert_eq!(panel_images(&mut app), after);
+    }
+
+    fn panel_images(app: &mut App) -> Vec<Handle<Image>> {
+        let mut images: Vec<Handle<Image>> = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<WallPanelSprite>>()
+            .iter(app.world())
+            .map(|sprite| sprite.image.clone())
+            .collect();
+        images.sort_by_key(|image| format!("{image:?}"));
+        images
+    }
+
+    #[test]
+    fn padding_without_wall_panels_does_nothing() {
+        let mut app = dungeon_app("(sets: [])");
+        app.add_systems(Update, pad_wall_panel_edges);
+        app.update();
+        assert!(panel_images(&mut app).is_empty());
     }
 }
