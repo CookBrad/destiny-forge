@@ -38,12 +38,12 @@ mod tests {
     #[test]
     fn a_homestead_save_keeps_one_tilled_plot() {
         let homestead: HomesteadSave =
-            ron::from_str("(tool_energy:40.0,crop_plots:[(tile_x:4,tile_y:2,stage:Tilled)])")
+            ron::from_str("(tool_energy:40.0,crop_plots:[(tile_x:4,tile_y:2,stage:Tilled(empty_nights:2))])")
                 .unwrap();
         assert_eq!(homestead.tool_energy, 40.0);
         assert_eq!(homestead.crop_plots.len(), 1);
         assert_eq!(homestead.crop_plots[0].tile_x, 4);
-        assert_eq!(homestead.crop_plots[0].stage, SavedPlotStage::Tilled);
+        assert_eq!(homestead.crop_plots[0].stage, SavedPlotStage::Tilled { empty_nights: 2 });
     }
 
     #[test]

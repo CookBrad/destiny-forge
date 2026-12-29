@@ -24,6 +24,7 @@ pub enum MaterialId {
     IronOre,
     PickaxeTier1,
     PickaxeTier2,
+    Axe,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -72,12 +73,13 @@ impl MaterialId {
             Self::IronOre => "Iron Ore",
             Self::PickaxeTier1 => "Copper Pickaxe",
             Self::PickaxeTier2 => "Iron Pickaxe",
+            Self::Axe => "Axe",
         }
     }
 
     pub fn category(self) -> ItemCategory {
         match self {
-            Self::Hoe | Self::WateringCan | Self::PickaxeTier1 | Self::PickaxeTier2 => {
+            Self::Hoe | Self::WateringCan | Self::PickaxeTier1 | Self::PickaxeTier2 | Self::Axe => {
                 ItemCategory::Tool
             }
             Self::TurnipSeed | Self::PotatoSeed => ItemCategory::Seed,
@@ -116,6 +118,7 @@ impl MaterialId {
             Self::IronOre => "Iron ore from the homestead mine. Forge material.",
             Self::PickaxeTier1 => "Mines copper ore nodes.",
             Self::PickaxeTier2 => "Mines copper and iron ore nodes.",
+            Self::Axe => "Turns empty tilled soil back into untilled soil.",
         }
     }
 }

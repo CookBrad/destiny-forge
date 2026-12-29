@@ -224,7 +224,7 @@ mod tests {
 
         app.update();
 
-        assert_eq!(plot_stage(&mut app), PlotStage::Tilled);
+        assert_eq!(plot_stage(&mut app), PlotStage::Tilled { empty_nights: 0 });
         assert_eq!(HomesteadTool::Hoe.energy_cost(), 5.0);
         assert_eq!(
             app.world().resource::<ToolEnergy>().current,
@@ -280,7 +280,7 @@ mod tests {
         set_cursor(&mut app, window, Vec2::new(40.0, 40.0));
         app.update();
 
-        assert_eq!(plot_stage(&mut app), PlotStage::Tilled);
+        assert_eq!(plot_stage(&mut app), PlotStage::Tilled { empty_nights: 0 });
         assert_eq!(
             app.world().resource::<ToolEnergy>().current,
             energy_before - HomesteadTool::Hoe.energy_cost()

@@ -101,6 +101,8 @@ fn homestead_tool_for_material(material: MaterialId) -> Option<HomesteadTool> {
         MaterialId::Hoe => Some(HomesteadTool::Hoe),
         MaterialId::WateringCan => Some(HomesteadTool::WateringCan),
         MaterialId::TurnipSeed | MaterialId::PotatoSeed => Some(HomesteadTool::Seeds),
+        MaterialId::PickaxeTier1 | MaterialId::PickaxeTier2 => Some(HomesteadTool::Pickaxe),
+        MaterialId::Axe => Some(HomesteadTool::Axe),
         _ => None,
     }
 }
@@ -334,7 +336,7 @@ mod tests {
 
         press_key(&mut app, KeyCode::Digit5);
         assert_eq!(selected_slot(&app), 4);
-        assert_eq!(equipped_tool(&app), HomesteadTool::Hand);
+        assert_eq!(equipped_tool(&app), HomesteadTool::Pickaxe);
 
         press_key(&mut app, KeyCode::Digit8);
         assert_eq!(selected_slot(&app), 7);
@@ -445,7 +447,18 @@ mod tests {
     #[test]
     fn a_non_tool_material_does_not_map_to_a_homestead_tool() {
         assert_eq!(homestead_tool_for_material(MaterialId::Turnip), None);
-        assert_eq!(homestead_tool_for_material(MaterialId::PickaxeTier1), None);
+        assert_eq!(
+            homestead_tool_for_material(MaterialId::PickaxeTier1),
+            Some(HomesteadTool::Pickaxe)
+        );
+        assert_eq!(
+            homestead_tool_for_material(MaterialId::PickaxeTier2),
+            Some(HomesteadTool::Pickaxe)
+        );
+        assert_eq!(
+            homestead_tool_for_material(MaterialId::Axe),
+            Some(HomesteadTool::Axe)
+        );
     }
 
     #[test]
@@ -533,13 +546,68 @@ mod tests {
         assert_eq!(equipped_tool(&app), HomesteadTool::Hand);
 
         press_use_tool(&mut app);
-        assert_eq!(plot_stage(&mut app), PlotStage::Soil);
+        assert_eq!(plot_stage(&mut app), PlotStage::Tilled { empty_nights: 0 });
         assert_eq!(
             app.world()
                 .resource::<Inventory>()
                 .count(MaterialId::Turnip),
             1
         );
+    }
+
+    #[test]
+    fn selecting_a_pickaxe_or_an_axe_and_using_it_turns_an_empty_tilled_plot_into_soil() {
+        for material in [
+            MaterialId::PickaxeTier1,
+            MaterialId::PickaxeTier2,
+            MaterialId::Axe,
+        ] {
+            let mut app = overworld_harvest_app();
+            set_plot_stage(&mut app, PlotStage::Tilled { empty_nights: 1 });
+            put_stack(&mut app, 3, material, 1);
+            assign_held_slot(&mut app, 2, 3);
+            press_key(&mut app, KeyCode::Digit3);
+            assert_eq!(
+                equipped_tool(&app),
+                if material == MaterialId::Axe {
+                    HomesteadTool::Axe
+                } else {
+                    HomesteadTool::Pickaxe
+                }
+            );
+
+            press_use_tool(&mut app);
+            assert_eq!(plot_stage(&mut app), PlotStage::Soil);
+            assert!(app.world().resource::<ProfileDirty>().0);
+            assert_eq!(
+                app.world().resource::<PlayerProfile>().homestead.crop_plots,
+                Vec::new()
+            );
+        }
+    }
+
+    #[test]
+    fn using_a_pickaxe_on_a_growing_plot_leaves_the_crop_and_refunds_the_energy() {
+        let mut app = overworld_harvest_app();
+        let growing = PlotStage::Growing {
+            crop: CropKind::Turnip,
+            days: 1,
+            watered: false,
+        };
+        set_plot_stage(&mut app, growing);
+        put_stack(&mut app, 3, MaterialId::PickaxeTier1, 1);
+        assign_held_slot(&mut app, 2, 3);
+        press_key(&mut app, KeyCode::Digit3);
+        let energy_before = app.world().resource::<ToolEnergy>().current;
+
+        press_use_tool(&mut app);
+        assert_eq!(plot_stage(&mut app), growing);
+        assert_eq!(app.world().resource::<ToolEnergy>().current, energy_before);
+    }
+
+    fn set_plot_stage(app: &mut App, stage: PlotStage) {
+        let mut plots = app.world_mut().query::<&mut CropPlot>();
+        plots.single_mut(app.world_mut()).stage = stage;
     }
 
     fn title_selection_app() -> App {

@@ -50,6 +50,10 @@ const PROFILE_MIGRATIONS: &[ProfileMigration] = &[
         to_version: 12,
         apply: migrate_profile_to_v12,
     },
+    ProfileMigration {
+        to_version: 13,
+        apply: migrate_profile_to_v13,
+    },
 ];
 
 pub(crate) fn profile_from_ron(text: &str) -> Result<PlayerProfile, String> {
@@ -251,6 +255,29 @@ fn migrate_profile_to_v12(profile: &mut RonValue) {
         "depleted_ore_node_ids",
         RonValue::List(Vec::new()),
     );
+}
+
+fn migrate_profile_to_v13(profile: &mut RonValue) {
+    let Some(homestead) = field_mut(profile, "homestead") else {
+        return;
+    };
+    let Some(RonValue::List(plots)) = field_mut(homestead, "crop_plots") else {
+        return;
+    };
+    for plot in plots {
+        if let Some(stage) = field_mut(plot, "stage") {
+            migrate_tilled_stage_to_v13(stage);
+        }
+    }
+}
+
+fn migrate_tilled_stage_to_v13(stage: &mut RonValue) {
+    if matches!(stage, RonValue::Unit(name) if name == "Tilled") {
+        *stage = RonValue::StructVariant(
+            "Tilled".to_string(),
+            vec![("empty_nights".to_string(), RonValue::Integer(0))],
+        );
+    }
 }
 
 fn nest_flat_field(profile: &mut RonValue, section: &str, key: &str, fallback: RonValue) {
@@ -796,6 +823,41 @@ mod tests {
         assert_eq!(profile.homestead.tool_energy, 55.0);
         assert_eq!(profile.homestead.crop_plots.len(), 1);
         assert_eq!(profile.wallet.gold, 250);
+    }
+
+    #[test]
+    fn version_12_save_with_a_tilled_plot_loads_with_no_empty_nights() {
+        let text = V9_PROFILE
+            .replace("version:9,", "version:12,")
+            .replacen("settings:", "wallet:(gold:250,sparks:4),settings:", 1)
+            .replace(
+                "tool_energy:55.0,\ncrop_plots:[(tile_x:4,tile_y:2,stage:Growing(crop:Turnip,days:1,watered:true))],\n",
+                "homestead:(tool_energy:55.0,crop_plots:[(tile_x:4,tile_y:2,stage:Tilled),(tile_x:5,tile_y:2,stage:Ready(crop:Potato))]),\n",
+            )
+            .replace("depleted_ore_node_ids:[3,9],", "mine:(depleted_ore_node_ids:[3,9]),");
+        assert!(text.contains("version:12,"));
+        assert!(text.contains("stage:Tilled)"));
+        assert!(text.contains("mine:(depleted_ore_node_ids:[3,9])"));
+        let profile = profile_from_ron(&text).unwrap();
+        assert_eq!(profile.version, PROFILE_VERSION);
+        assert_eq!(profile.homestead.crop_plots.len(), 2);
+        assert_eq!(
+            profile.homestead.crop_plots[0].stage,
+            SavedPlotStage::Tilled { empty_nights: 0 }
+        );
+        assert_eq!(
+            profile.homestead.crop_plots[1].stage,
+            SavedPlotStage::Ready {
+                crop: SavedCropKind::Potato,
+            }
+        );
+    }
+
+    #[test]
+    fn version_13_migration_leaves_a_profile_without_a_homestead_unchanged() {
+        let mut value = parse_ron_value("(version:12)").unwrap();
+        migrate_profile_to_v13(&mut value);
+        assert_eq!(print_ron_value(&value), "(version:12)");
     }
 
     #[test]
