@@ -4,7 +4,7 @@ use bevy::window::PrimaryWindow;
 
 use crate::input::{Action, ActionState};
 use crate::items::{Inventory, MaterialId};
-use crate::ui::inventory_window::{material_visual, InventorySlot};
+use crate::ui::inventory_window::{inventory_panel_contains, material_visual, InventorySlot};
 
 use super::action_bar::{ActionBar, ActionBarHeldSlotOutOfRange, ACTION_BAR_SLOT_COUNT};
 use super::action_bar_position::ActionBarScreenEdge;
@@ -243,10 +243,31 @@ pub(super) fn release_action_bar_drag(
     }
     if let Some(target_slot) = action_bar_slot_under_cursor(&windows, *screen_edge) {
         apply_drop_on_action_bar_slot(&mut action_bar, &mut inventory, &drag, target_slot);
+    } else {
+        remove_action_bar_item_dropped_on_inventory(&windows, &drag, &mut action_bar);
     }
     drag.from_inventory_slot = None;
     drag.from_action_bar_slot = None;
     despawn_action_bar_drag_ghost(&mut commands, &mut drag);
+}
+
+fn remove_action_bar_item_dropped_on_inventory(
+    windows: &Query<&Window, With<PrimaryWindow>>,
+    drag: &ActionBarDrag,
+    action_bar: &mut ResMut<ActionBar>,
+) {
+    let Some(source_slot) = drag.from_action_bar_slot else {
+        return;
+    };
+    let Some(window) = windows.iter().next() else {
+        return;
+    };
+    let Some(cursor) = window.cursor_position() else {
+        return;
+    };
+    if inventory_panel_contains(window, cursor) {
+        let _ = action_bar.clear_held_inventory_slot(source_slot);
+    }
 }
 
 fn apply_drop_on_action_bar_slot(
@@ -756,6 +777,126 @@ mod tests {
         let action_bar = app.world().resource::<ActionBar>();
         assert_eq!(action_bar.held_inventory_slot(0), Ok(Some(4)));
         assert_eq!(action_bar.held_inventory_slot(2), Ok(Some(1)));
+    }
+
+    #[test]
+    fn dragging_a_bar_item_to_an_empty_bar_slot_moves_and_saves_it() {
+        let mut app = app_with_two_bar_items();
+        drag_first_bar_item_to(&mut app, Some(slot_center(7)));
+
+        assert_eq!(saved_bar_slots(&app), [None, None, Some(1), None, None, None, None, Some(0)]);
+        assert!(app.world().resource::<crate::core::ProfileDirty>().0);
+        assert_eq!(
+            app.world().resource::<Inventory>(),
+            &app.world().resource::<crate::core::PlayerProfile>().inventory
+        );
+    }
+
+    #[test]
+    fn dragging_a_bar_item_onto_any_part_of_the_inventory_panel_removes_and_saves_only_that_assignment(
+    ) {
+        for cursor in [
+            Vec2::new(20.0, 105.0),
+            Vec2::new(250.0, 360.0),
+            Vec2::new(516.0, 614.0),
+        ] {
+            let mut app = app_with_two_bar_items();
+            let inventory_before = app.world().resource::<Inventory>().clone();
+            drag_first_bar_item_to(&mut app, Some(cursor));
+
+            assert_eq!(saved_bar_slots(&app), [None, None, Some(1), None, None, None, None, None]);
+            assert_eq!(app.world().resource::<Inventory>(), &inventory_before);
+            assert!(app.world().resource::<crate::core::ProfileDirty>().0);
+            assert_eq!(ghost_count(&mut app), 0);
+        }
+    }
+
+    #[test]
+    fn dragging_a_bar_item_outside_the_bar_and_inventory_keeps_its_origin() {
+        for cursor in [
+            Some(Vec2::new(19.0, 360.0)),
+            Some(Vec2::new(517.0, 360.0)),
+            Some(Vec2::new(250.0, 104.0)),
+            Some(Vec2::new(250.0, 615.0)),
+            Some(Vec2::new(1200.0, 300.0)),
+            None,
+        ] {
+            let mut app = app_with_two_bar_items();
+            let inventory_before = app.world().resource::<Inventory>().clone();
+            drag_first_bar_item_to(&mut app, cursor);
+
+            assert_eq!(
+                saved_bar_slots(&app),
+                [Some(0), None, Some(1), None, None, None, None, None]
+            );
+            assert_eq!(app.world().resource::<Inventory>(), &inventory_before);
+            assert!(!app.world().resource::<crate::core::ProfileDirty>().0);
+        }
+    }
+
+    #[test]
+    fn swapping_bar_items_by_dragging_saves_both_assignments() {
+        let mut app = app_with_two_bar_items();
+        drag_first_bar_item_to(&mut app, Some(slot_center(2)));
+
+        assert_eq!(saved_bar_slots(&app), [Some(1), None, Some(0), None, None, None, None, None]);
+        assert!(app.world().resource::<crate::core::ProfileDirty>().0);
+    }
+
+    #[test]
+    fn releasing_an_inventory_drag_over_the_inventory_keeps_action_bar_items() {
+        let mut app = app_with_two_bar_items();
+        start_drag(&mut app, 3, Vec2::new(250.0, 360.0));
+        just_release_primary(&mut app);
+        app.update();
+
+        assert_eq!(saved_bar_slots(&app), [Some(0), None, Some(1), None, None, None, None, None]);
+    }
+
+    fn app_with_two_bar_items() -> App {
+        let mut app = app_with_open_inventory();
+        let mut profile = crate::core::PlayerProfile::default();
+        profile.action_bar.held_inventory_slots[0] = Some(0);
+        profile.action_bar.held_inventory_slots[2] = Some(1);
+        {
+            let mut action_bar = app.world_mut().resource_mut::<ActionBar>();
+            action_bar.assign_held_inventory_slot(0, 0).unwrap();
+            action_bar.assign_held_inventory_slot(2, 1).unwrap();
+        }
+        app.insert_resource(profile.inventory.clone())
+            .insert_resource(profile)
+            .init_resource::<crate::core::ProfileDirty>()
+            .add_systems(
+                PostUpdate,
+                crate::farming::action_bar_persist::save_changed_action_bar,
+            );
+        app
+    }
+
+    fn drag_first_bar_item_to(app: &mut App, cursor: Option<Vec2>) {
+        let window = spawn_primary_window(app, slot_center(0));
+        press_primary(app);
+        app.update();
+        assert_eq!(
+            app.world().resource::<ActionBarDrag>().from_action_bar_slot,
+            Some(0)
+        );
+        set_cursor(app, window, cursor);
+        app.world_mut()
+            .insert_resource(action_state_after_pressing(&[], &[MouseButton::Left]));
+        just_release_primary(app);
+        app.update();
+        assert_eq!(
+            app.world().resource::<ActionBarDrag>().from_action_bar_slot,
+            None
+        );
+    }
+
+    fn saved_bar_slots(app: &App) -> [Option<usize>; 8] {
+        app.world()
+            .resource::<crate::core::PlayerProfile>()
+            .action_bar
+            .held_inventory_slots
     }
 
     #[test]
