@@ -12,6 +12,7 @@ pub struct GameAudioPlugin;
 
 impl Plugin for GameAudioPlugin {
     fn build(&self, app: &mut App) {
+        super::mining::register_mining_sounds(app);
         app.init_resource::<AudioSettings>()
             .init_resource::<CombatSfxAssets>()
             .add_event::<super::sfx::CombatSfx>()
