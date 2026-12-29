@@ -1,3 +1,4 @@
+mod mine;
 mod music;
 mod plugin;
 mod settings;
