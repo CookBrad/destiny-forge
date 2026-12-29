@@ -1,14 +1,16 @@
 use bevy::prelude::*;
+use bevy::ui::widget::ImageNode;
 use bevy::window::PrimaryWindow;
 
 use crate::input::{Action, ActionState};
-use crate::items::Inventory;
+use crate::items::{Inventory, MaterialId};
 use crate::ui::inventory_window::{material_visual, InventorySlot};
 
 use super::action_bar::{ActionBar, ActionBarHeldSlotOutOfRange, ACTION_BAR_SLOT_COUNT};
 use super::action_bar_position::ActionBarScreenEdge;
 
 const GHOST_SIZE: f32 = 40.0;
+const PAINTED_GHOST_SIZE: f32 = 48.0;
 const GHOST_LAYER: i32 = 400;
 const FRAME_WIDTH: f32 = 538.0;
 const FRAME_HEIGHT: f32 = 78.0;
@@ -103,6 +105,7 @@ pub(super) fn update_action_bar_drag_ghost(
     action_bar: Res<ActionBar>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut ghosts: Query<&mut Node, With<ActionBarDragGhost>>,
+    icons: Option<Res<crate::ui::item_icons::ItemIcons>>,
 ) {
     let Some(inventory_index) = dragged_inventory_slot(&drag, &action_bar) else {
         return;
@@ -110,10 +113,21 @@ pub(super) fn update_action_bar_drag_ghost(
     let Some(cursor) = primary_cursor(&windows) else {
         return;
     };
-    let Some((color, label)) = dragged_material_visual(&inventory, inventory_index) else {
+    let Some(material) = dragged_material(&inventory, inventory_index) else {
         return;
     };
-    place_action_bar_drag_ghost(&mut commands, &mut drag, &mut ghosts, color, label, cursor);
+    let painted = icons
+        .as_deref()
+        .and_then(|icons| icons.for_material(material))
+        .cloned();
+    place_action_bar_drag_ghost(
+        &mut commands,
+        &mut drag,
+        &mut ghosts,
+        material,
+        painted,
+        cursor,
+    );
 }
 
 fn dragged_inventory_slot(drag: &ActionBarDrag, action_bar: &ActionBar) -> Option<usize> {
@@ -128,24 +142,20 @@ fn primary_cursor(windows: &Query<&Window, With<PrimaryWindow>>) -> Option<Vec2>
     windows.iter().next()?.cursor_position()
 }
 
-fn dragged_material_visual(
-    inventory: &Inventory,
-    inventory_index: usize,
-) -> Option<(Color, &'static str)> {
+fn dragged_material(inventory: &Inventory, inventory_index: usize) -> Option<MaterialId> {
     let stack = inventory.slots.get(inventory_index)?;
-    let material = stack.material.filter(|_| stack.count > 0)?;
-    Some(material_visual(material))
+    stack.material.filter(|_| stack.count > 0)
 }
 
 fn place_action_bar_drag_ghost(
     commands: &mut Commands,
     drag: &mut ActionBarDrag,
     ghosts: &mut Query<&mut Node, With<ActionBarDragGhost>>,
-    color: Color,
-    label: &'static str,
+    material: MaterialId,
+    painted: Option<ImageNode>,
     cursor: Vec2,
 ) {
-    let origin = cursor - Vec2::splat(GHOST_SIZE * 0.5);
+    let origin = cursor - Vec2::splat(ghost_size(&painted) * 0.5);
     if let Some(ghost) = drag.ghost {
         if let Ok(mut node) = ghosts.get_mut(ghost) {
             node.left = Val::Px(origin.x);
@@ -153,42 +163,59 @@ fn place_action_bar_drag_ghost(
             return;
         }
     }
-    drag.ghost = Some(spawn_action_bar_drag_ghost(commands, color, label, origin));
+    drag.ghost = Some(spawn_action_bar_drag_ghost(
+        commands, material, painted, origin,
+    ));
+}
+
+fn ghost_size(painted: &Option<ImageNode>) -> f32 {
+    if painted.is_some() {
+        PAINTED_GHOST_SIZE
+    } else {
+        GHOST_SIZE
+    }
 }
 
 fn spawn_action_bar_drag_ghost(
     commands: &mut Commands,
-    color: Color,
-    label: &'static str,
+    material: MaterialId,
+    painted: Option<ImageNode>,
     origin: Vec2,
 ) -> Entity {
-    commands
-        .spawn((
-            ActionBarDragGhost,
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(origin.x),
-                top: Val::Px(origin.y),
-                width: Val::Px(GHOST_SIZE),
-                height: Val::Px(GHOST_SIZE),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
+    let (color, label) = material_visual(material);
+    let mut ghost = commands.spawn((
+        ActionBarDragGhost,
+        ghost_node(origin, ghost_size(&painted)),
+        GlobalZIndex(GHOST_LAYER),
+    ));
+    if let Some(icon) = painted {
+        ghost.insert(icon);
+        return ghost.id();
+    }
+    ghost.insert(BackgroundColor(color)).with_children(|ghost| {
+        ghost.spawn((
+            Text::new(label),
+            TextFont {
+                font_size: 11.0,
                 ..default()
             },
-            BackgroundColor(color),
-            GlobalZIndex(GHOST_LAYER),
-        ))
-        .with_children(|ghost| {
-            ghost.spawn((
-                Text::new(label),
-                TextFont {
-                    font_size: 11.0,
-                    ..default()
-                },
-                TextColor(Color::srgb(0.95, 0.95, 0.98)),
-            ));
-        })
-        .id()
+            TextColor(Color::srgb(0.95, 0.95, 0.98)),
+        ));
+    });
+    ghost.id()
+}
+
+fn ghost_node(origin: Vec2, size: f32) -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(origin.x),
+        top: Val::Px(origin.y),
+        width: Val::Px(size),
+        height: Val::Px(size),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        ..default()
+    }
 }
 
 pub(super) fn release_action_bar_drag(
@@ -349,8 +376,8 @@ mod tests {
         action_bar_slot_at_cursor, clear_action_bar_drag, drag_source_from_slot,
         drop_inventory_slot_on_action_bar, release_action_bar_drag, start_action_bar_drag,
         update_action_bar_drag_ghost, ActionBarDrag, ActionBarDragGhost, BAR_EDGE_MARGIN,
-        FRAME_HEIGHT, FRAME_WIDTH, GHOST_SIZE, SLOT_ORIGIN_LEFT, SLOT_ORIGIN_TOP, SLOT_SIZE,
-        SLOT_STRIDE,
+        FRAME_HEIGHT, FRAME_WIDTH, GHOST_SIZE, PAINTED_GHOST_SIZE, SLOT_ORIGIN_LEFT,
+        SLOT_ORIGIN_TOP, SLOT_SIZE, SLOT_STRIDE,
     };
     use crate::farming::action_bar_position::ActionBarScreenEdge;
 
@@ -998,6 +1025,61 @@ mod tests {
             Ok(None)
         );
         assert_eq!(ghost_count(&mut app), 0);
+    }
+
+    #[test]
+    fn the_drag_ghost_shows_the_painted_icon_for_an_item_that_has_one() {
+        let mut app = app_with_painted_icons();
+        put_stack(&mut app, 3, MaterialId::PickaxeTier2, 1);
+        spawn_pressed_slot(&mut app, 3);
+        spawn_primary_window(&mut app, Vec2::new(100.0, 80.0));
+        press_primary(&mut app);
+        app.update();
+        let (image, children) = ghost_art(&mut app);
+        assert_eq!(
+            image.and_then(|image| image.rect),
+            Some(Rect::new(192.0, 0.0, 256.0, 64.0))
+        );
+        assert_eq!(children, 0);
+        assert_eq!(
+            ghost_origin(&mut app),
+            Some({
+                let origin = Vec2::new(100.0, 80.0) - Vec2::splat(PAINTED_GHOST_SIZE * 0.5);
+                (origin.x, origin.y)
+            })
+        );
+    }
+
+    #[test]
+    fn the_drag_ghost_keeps_the_swatch_for_an_item_without_a_painted_icon() {
+        let mut app = app_with_painted_icons();
+        put_stack(&mut app, 3, MaterialId::TurnipSeed, 1);
+        spawn_pressed_slot(&mut app, 3);
+        spawn_primary_window(&mut app, Vec2::new(100.0, 80.0));
+        press_primary(&mut app);
+        app.update();
+        let (image, children) = ghost_art(&mut app);
+        assert!(image.is_none());
+        assert_eq!(children, 1);
+    }
+
+    fn app_with_painted_icons() -> App {
+        let mut app = app_with_open_inventory();
+        app.add_plugins(AssetPlugin::default())
+            .init_asset::<Image>()
+            .add_systems(PreStartup, crate::ui::item_icons::load_item_icons);
+        app
+    }
+
+    fn ghost_art(app: &mut App) -> (Option<ImageNode>, usize) {
+        let mut ghosts = app
+            .world_mut()
+            .query_filtered::<(Option<&ImageNode>, Option<&Children>), With<ActionBarDragGhost>>();
+        let (image, children) = ghosts.single(app.world());
+        (
+            image.cloned(),
+            children.map_or(0, |children| children.len()),
+        )
     }
 
     fn app_with_open_inventory() -> App {
