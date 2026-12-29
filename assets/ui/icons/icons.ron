@@ -1,0 +1,8 @@
+(
+    icons: {
+        "hoe_t1_rusty": (material: Some(Hoe), atlas: "tools", x: 0, y: 0, width: 64, height: 64, glow: None),
+        "watering_can_t1_rusty": (material: Some(WateringCan), atlas: "tools", x: 64, y: 0, width: 64, height: 64, glow: None),
+        "pickaxe_t1_copper": (material: Some(PickaxeTier1), atlas: "tools", x: 128, y: 0, width: 64, height: 64, glow: None),
+        "pickaxe_t2_iron": (material: Some(PickaxeTier2), atlas: "tools", x: 192, y: 0, width: 64, height: 64, glow: None),
+    },
+)
