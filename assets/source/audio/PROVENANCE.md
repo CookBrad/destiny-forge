@@ -1,0 +1,9 @@
+# Audio provenance
+All files are in-house procedural synthesis with Python, NumPy and SciPy, using shared /workspace/soundtrack/title/tools/synth_common.py (SHA-256 f4ff5c2b71a1d8077b7c6c90a6628822bb6fd36d4b487c0f7309af2fde85ffda) and mastered by /workspace/soundtrack/title/tools/master_title_audio.py (SHA-256 278c67cac09ec59bba24104b9aeb3fa74af0af5692c7dfc88bf5e3d296e8390b). Scripts are kept outside the repository. Output: stereo OGG Vorbis, 44.1 kHz, quality 7; music -16 LUFS, SFX -14 LUFS, true peak at most -1 dBTP.
+| File | Generator | SHA-256 | Seed / parameters | Method | Date |
+| --- | --- | --- | --- | --- | --- |
+| assets/audio/music/main_theme.ogg | /workspace/soundtrack/title/tools/generate_main_theme.py | 413da4c61cb3e42b91ce1241a170f5fa6db875e4c010374c7b12102aa8c31956 | 11, 23, 37, 41, 53, 67, 79, 97; 72 BPM, 32 bars | Modal war drums, low heavy forge-hammer anvil (280–325 Hz), formant chant, bowed drones, lur, faint shimmer, circular hall reverb | 2026-12-29 |
+| assets/audio/sfx/ui/menu_move.ogg | /workspace/soundtrack/title/tools/generate_menu_sfx.py | a09ade979a8aba0a4b0274531d220e6703ce9787bfeec49b6cbb8a681c8e6d34 | 101 | Wooden/bone modal tick with short room reverb | 2026-12-29 |
+| assets/audio/sfx/ui/menu_confirm.ogg | /workspace/soundtrack/title/tools/generate_menu_sfx.py | a09ade979a8aba0a4b0274531d220e6703ce9787bfeec49b6cbb8a681c8e6d34 | 103 | Deep membrane drum and low forge-hammer anvil (295 Hz), hall reverb | 2026-12-29 |
+| assets/audio/sfx/ui/menu_back.ogg | /workspace/soundtrack/title/tools/generate_menu_sfx.py | a09ade979a8aba0a4b0274531d220e6703ce9787bfeec49b6cbb8a681c8e6d34 | 107 | Muted low drum, wooden knock and frame drum | 2026-12-29 |
+| assets/audio/sfx/ui/menu_start_game.ogg | /workspace/soundtrack/title/tools/generate_menu_sfx.py | a09ade979a8aba0a4b0274531d220e6703ce9787bfeec49b6cbb8a681c8e6d34 | 109 | Lur horn chord, taiko, low forge-hammer anvil (280/295 Hz), formant chant, hall reverb | 2026-12-29 |

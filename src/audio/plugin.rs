@@ -7,6 +7,7 @@ use super::music::{
 };
 use super::settings::{apply_music_volume, AudioSettings};
 use super::sfx::{play_combat_sfx, setup_combat_sfx, CombatSfxAssets};
+use super::title;
 
 pub struct GameAudioPlugin;
 
@@ -32,6 +33,16 @@ impl Plugin for GameAudioPlugin {
                 play_combat_sfx
                     .run_if(in_state(GameState::Dungeon))
                     .run_if(in_state(DungeonPlayState::Running)),
+            );
+        app.init_resource::<title::TitleMenuSoundEffects>()
+            .add_systems(OnEnter(GameState::Title), title::start_title_music)
+            .add_systems(OnExit(GameState::Title), title::fade_out_title_music)
+            .add_systems(Update, title::update_title_music)
+            .add_systems(
+                Update,
+                title::play_title_menu_sound_effects
+                    .before(crate::ui::handle_profile_rename_input)
+                    .run_if(in_state(GameState::Title)),
             );
     }
 }
